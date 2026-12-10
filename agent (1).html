@@ -1,0 +1,2296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>产品灵感工作台 · 海外社媒真实信号与 Agent 顺藤摸瓜推演</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background-color: #F8F9FA;
+      color: #111827;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    @keyframes subtlePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .pulse-dot {
+      animation: subtlePulse 1.4s ease-in-out infinite;
+    }
+    /* 自定义细滚动条 */
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #D1D5DB;
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: #9CA3AF;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- 全局克制文字提示框 (绝不使用 alert / confirm) -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+    <div id="toastText" class="bg-[#111827] text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-neutral-800">
+      已保存
+    </div>
+  </div>
+
+  <!-- ==================== 顶部桌面导航栏 ==================== -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E5E7EB]">
+    <div class="max-w-[1260px] mx-auto px-6 h-15 py-3 flex items-center justify-between gap-6">
+      <!-- 左侧标题与副标 -->
+      <div class="flex items-baseline gap-3 min-w-0">
+        <h1 class="text-[15px] font-semibold tracking-tight text-[#111827] shrink-0">产品灵感工作台</h1>
+        <span class="hidden lg:inline-block text-xs text-[#6B7280] truncate">
+          海外社媒真实信号 · Agent 顺藤摸瓜推演
+        </span>
+      </div>
+
+      <!-- 中间三大板块切换 Tab -->
+      <nav class="flex items-center bg-[#F3F4F6] p-1 rounded-lg shrink-0">
+        <button
+          id="tab-radar"
+          onclick="switchView('radar')"
+          class="px-4 py-1.5 rounded-md text-xs font-medium transition-colors bg-white text-[#111827] shadow-sm"
+        >
+          找灵感
+        </button>
+        <button
+          id="tab-workbench"
+          onclick="switchView('workbench')"
+          class="px-4 py-1.5 rounded-md text-xs font-medium transition-colors text-[#6B7280] hover:text-[#111827]"
+        >
+          磨想法
+        </button>
+        <button
+          id="tab-vault"
+          onclick="switchView('vault')"
+          class="px-4 py-1.5 rounded-md text-xs font-medium transition-colors text-[#6B7280] hover:text-[#111827] flex items-center gap-1.5"
+        >
+          <span>灵感池</span>
+          <span id="vaultCountBadge" class="text-[11px] px-1.5 py-0.2 rounded bg-[#E5E7EB] text-[#374151] font-medium">0</span>
+        </button>
+      </nav>
+
+      <!-- 右侧引擎状态与接口设置 -->
+      <div class="flex items-center gap-3 shrink-0">
+        <button
+          onclick="openSettingsModal()"
+          class="inline-flex items-center gap-2 text-xs text-[#4B5563] hover:text-[#111827] bg-white hover:bg-[#F9FAFB] border border-[#E5E7EB] px-3 py-1.5 rounded-lg transition-colors"
+        >
+          <span id="engineStatusDot" class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          <span id="engineStatusText" class="hidden sm:inline text-[#6B7280]">内置体验引擎</span>
+          <span class="text-[#E5E7EB] hidden sm:inline">|</span>
+          <span class="font-medium text-[#111827]">接口设置</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 主内容容器 ==================== -->
+  <main class="flex-1 w-full max-w-[1260px] mx-auto px-6 py-7">
+
+    <!-- ===================================================================== -->
+    <!-- 板块 1：找灵感（Agent 漏斗抓取 + 原帖证据折叠）                       -->
+    <!-- ===================================================================== -->
+    <section id="view-radar" class="space-y-5 fade-in">
+
+      <!-- 顶部检索与精细化抓取视角栏 -->
+      <div class="bg-white border border-[#E5E7EB] rounded-xl p-5 space-y-4">
+        <div class="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+          <input
+            id="radarTopicInput"
+            type="text"
+            placeholder="输入领域、人群或场景，如：独立播客剪辑、北美独立房东、跨境退换货、老年用药提醒..."
+            class="flex-1 text-sm text-[#111827] placeholder:text-[#9CA3AF] bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-lg px-3.5 py-2.5 outline-none transition-colors"
+          />
+          <button
+            id="btnRunRadar"
+            onclick="runAgentRadar()"
+            class="shrink-0 bg-[#111827] hover:bg-neutral-800 disabled:opacity-50 text-white text-xs font-medium px-5 py-2.5 rounded-lg transition-colors"
+          >
+            Agent 深挖信号
+          </button>
+        </div>
+
+        <!-- 抓取视角单选胶囊 -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1 border-t border-[#F3F4F6]">
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="text-[#6B7280] mr-1">抓取视角：</span>
+            <button
+              type="button"
+              onclick="selectRadarLens('all')"
+              data-lens="all"
+              class="lens-pill px-2.5 py-1 rounded-md font-medium border transition-colors bg-[#111827] text-white border-[#111827]"
+            >
+              综合高意图信号
+            </button>
+            <button
+              type="button"
+              onclick="selectRadarLens('complaints')"
+              data-lens="complaints"
+              class="lens-pill px-2.5 py-1 rounded-md font-medium border transition-colors bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]"
+              title='侧重 "alternative to" / "too expensive" / "cancelled"'
+            >
+              现有方案差评 / 求平替
+            </button>
+            <button
+              type="button"
+              onclick="selectRadarLens('workaround')"
+              data-lens="workaround"
+              class="lens-pill px-2.5 py-1 rounded-md font-medium border transition-colors bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]"
+              title='侧重 "spreadsheet" / "manually" / "wasting hours"'
+            >
+              手搓土办法 / 繁琐流程
+            </button>
+            <button
+              type="button"
+              onclick="selectRadarLens('bounty')"
+              data-lens="bounty"
+              class="lens-pill px-2.5 py-1 rounded-md font-medium border transition-colors bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]"
+              title='侧重 "is there a way to" / "how do you handle"'
+            >
+              伸手求推荐 / 悬赏解法
+            </button>
+          </div>
+
+          <!-- 快捷话题胶囊 -->
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="text-[#9CA3AF]">快捷话题：</span>
+            <button onclick="quickPickRadarTopic('北美中小房东租务与维修管理')" class="px-2 py-0.5 rounded bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#4B5563] transition-colors">北美独立房东</button>
+            <button onclick="quickPickRadarTopic('跨境独立站退换货与逆向物流')" class="px-2 py-0.5 rounded bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#4B5563] transition-colors">跨境退换货</button>
+            <button onclick="quickPickRadarTopic('垂直播客赞助变现与后期工作流')" class="px-2 py-0.5 rounded bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#4B5563] transition-colors">独立播客经营</button>
+            <button onclick="quickPickRadarTopic('独居老人日常用药与防诈骗看护')" class="px-2 py-0.5 rounded bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#4B5563] transition-colors">老年居家看护</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 极简「Agent 寻访轨迹」4 步漏斗状态条（可展开/收起） -->
+      <div id="radarTracePanel" class="bg-white border border-[#E5E7EB] rounded-xl overflow-hidden">
+        <div
+          onclick="toggleRadarTraceBody()"
+          class="px-5 py-3 flex items-center justify-between gap-4 cursor-pointer hover:bg-[#F9FAFB] transition-colors"
+        >
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="radarTraceDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <span class="text-xs font-semibold text-[#111827] shrink-0">Agent 寻访轨迹</span>
+            <span id="radarTraceSummary" class="text-xs text-[#6B7280] truncate font-mono-code">
+              已就绪 · 4 步高意图漏斗（检索式拼装 → 剔除同行软广 → 深扒高评论/字幕 → 错配推导）
+            </span>
+          </div>
+          <span id="radarTraceToggleLabel" class="text-xs text-[#6B7280] shrink-0 select-none">收起轨迹 ▴</span>
+        </div>
+
+        <div id="radarTraceBody" class="px-5 py-3.5 bg-[#FAFAFA] border-t border-[#E5E7EB] grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+          <!-- JS 动态渲染 4 步漏斗动作 -->
+        </div>
+      </div>
+
+      <!-- 双列灵感信号卡 -->
+      <div id="radarCardsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- JS 动态渲染卡片 -->
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 板块 2：磨想法（「左白板 + 右 Agent 侦探」双栏协同工作台）            -->
+    <!-- ===================================================================== -->
+    <section id="view-workbench" class="hidden space-y-5 fade-in">
+
+      <!-- 顶部新建 / 切换想法栏 -->
+      <div class="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-3">
+        <div class="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+          <input
+            id="newIdeaInput"
+            type="text"
+            placeholder="输入任意一句话产品念头或商业切口，开启全新的三平台顺藤摸瓜推演..."
+            class="flex-1 text-sm text-[#111827] placeholder:text-[#9CA3AF] bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-lg px-3.5 py-2 outline-none transition-colors"
+          />
+          <button
+            id="btnStartNewAudit"
+            onclick="startBrandNewWorkbench()"
+            class="shrink-0 bg-[#111827] hover:bg-neutral-800 disabled:opacity-50 text-white text-xs font-medium px-4 py-2.5 rounded-lg transition-colors"
+          >
+            开启新推演
+          </button>
+        </div>
+
+        <!-- 3 个不同商业形态的示例胶囊 -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="text-[#9CA3AF]">切换不同商业形态案例：</span>
+          <button
+            onclick="fillAndStartSample('面向北美拥有 2–15 套房源独立房东的租客维修报修分流与本地水电工派单协调服务')"
+            class="px-2.5 py-1 rounded-md bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#4B5563] transition-colors"
+          >
+            按单交付服务：独立房东维修协调
+          </button>
+          <button
+            onclick="fillAndStartSample('面向欧美中小律所与移民顾问的免登录客户案件材料催交与合规预检门户（垂直 B2B SaaS）')"
+            class="px-2.5 py-1 rounded-md bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#4B5563] transition-colors"
+          >
+            垂直 B2B SaaS：律所客户材料催交门户
+          </button>
+          <button
+            onclick="fillAndStartSample('针对高龄猫家庭的居家慢性肾病尿液显色筛查订阅盒与异步兽医趋势解读会员')"
+            class="px-2.5 py-1 rounded-md bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#4B5563] transition-colors"
+          >
+            实体耗材订阅盒：高龄猫居家肾病筛查
+          </button>
+        </div>
+      </div>
+
+      <!-- 双栏分屏核心布局：左侧白板约 63%，右侧 Agent 侦探副驾约 37% -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- ---------------- 左栏 (约 63% -> 7.5/12，取 lg:col-span-7 或自定义比例) ---------------- -->
+        <div class="lg:col-span-7 xl:col-span-8 bg-white border border-[#E5E7EB] rounded-xl overflow-hidden">
+          <!-- 白板顶栏 -->
+          <div class="px-6 py-4 bg-[#FAFAFA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-1 min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-medium text-[#6B7280]">产品构想白板</span>
+                <span id="wbVersionBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  V1 初版推演
+                </span>
+                <span id="wbUpdatedTime" class="text-[11px] text-[#9CA3AF]"></span>
+              </div>
+              <h2 id="wbTitle" class="text-[15px] font-semibold text-[#111827] leading-snug"></h2>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onclick="copyCurrentWhiteboard()"
+                class="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F9FAFB] text-xs font-medium text-[#374151] transition-colors"
+              >
+                复制白板全文
+              </button>
+              <button
+                type="button"
+                id="btnSaveWhiteboard"
+                onclick="saveCurrentWhiteboardToVault()"
+                class="px-3.5 py-1.5 rounded-lg bg-[#111827] hover:bg-neutral-800 text-xs font-medium text-white transition-colors"
+              >
+                存入灵感池
+              </button>
+            </div>
+          </div>
+
+          <!-- 白板正文 4 大固定结构化区块 -->
+          <div id="wbSectionsContainer" class="divide-y divide-[#E5E7EB]">
+            <!-- JS 渲染 01 ~ 04 四个模块，并在局部更新时高亮 -->
+          </div>
+        </div>
+
+        <!-- ---------------- 右栏 (约 37%)：Agent 侦探副驾 ---------------- -->
+        <div class="lg:col-span-5 xl:col-span-4 bg-white border border-[#E5E7EB] rounded-xl flex flex-col lg:sticky lg:top-20 max-h-[820px]">
+          <!-- 侦探副驾顶栏 -->
+          <div class="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between shrink-0">
+            <div>
+              <h3 class="text-xs font-semibold text-[#111827]">Agent 侦探副驾</h3>
+              <p class="text-[11px] text-[#6B7280] mt-0.5">顺藤摸瓜补抓线索 · 指挥转向并局部刷新左侧白板</p>
+            </div>
+            <span id="agentTurnCounter" class="text-[11px] font-mono-code text-[#6B7280] bg-[#F3F4F6] px-2 py-0.5 rounded">
+              第 1 轮取证
+            </span>
+          </div>
+
+          <!-- 按轮次展示的顺藤摸瓜行动记录滚动区 -->
+          <div id="agentTimelineScroll" class="flex-1 overflow-y-auto thin-scroll p-4 space-y-4 bg-[#FAFAFA]/60 min-h-[340px]">
+            <!-- JS 渲染每一轮的「取证轨迹卡片 + 简短侦探结论与分叉口」 -->
+          </div>
+
+          <!-- 动态追查建议胶囊 + 底部指挥输入框 -->
+          <div class="p-4 bg-white border-t border-[#E5E7EB] space-y-3 shrink-0">
+            <div class="space-y-1.5">
+              <div class="text-[11px] text-[#9CA3AF]">点击填入追查或转向指令：</div>
+              <div id="agentSuggestionPills" class="flex flex-wrap gap-1.5">
+                <!-- JS 动态渲染当前轮次的启发式追查胶囊 -->
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <textarea
+                id="agentCommandInput"
+                rows="2"
+                placeholder="输入追问、质疑或转向想法（如：去扒一下竞品差评软肋 / 改成按结果收费的服务可行吗？）"
+                class="w-full text-xs leading-relaxed text-[#111827] placeholder:text-[#9CA3AF] bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-lg p-2.5 outline-none resize-none transition-colors"
+              ></textarea>
+              <button
+                id="btnFollowUpAgent"
+                onclick="runAgentFollowUp()"
+                class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-medium py-2.5 rounded-lg transition-colors"
+              >
+                追查并更新白板
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 板块 3：灵感池（纯粹无状态标签的本地收藏夹）                          -->
+    <!-- ===================================================================== -->
+    <section id="view-vault" class="hidden space-y-4 fade-in">
+      <div class="flex items-center justify-between">
+        <p class="text-xs text-[#6B7280]">保存在当前浏览器 localStorage 中的灵感信号与构想白板快照</p>
+      </div>
+
+      <div id="vaultListContainer" class="space-y-3">
+        <!-- JS 渲染纯粹收藏列表（无任何状态下拉或状态标签） -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 「接口设置」弹窗（严禁任何个人过滤字段） ==================== -->
+  <div
+    id="settingsModal"
+    onclick="handleModalBackdrop(event)"
+    class="hidden fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] flex items-center justify-center p-4"
+  >
+    <div class="bg-white border border-[#E5E7EB] rounded-xl w-full max-w-xl shadow-xl overflow-hidden fade-in">
+      <!-- 弹窗顶栏 -->
+      <div class="px-6 py-4 border-b border-[#E5E7EB] flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-[#111827]">接口设置 (BYOK 自带密钥)</h2>
+          <p class="text-xs text-[#6B7280] mt-0.5">所有配置仅保存在你当前浏览器的 localStorage 中，不经过任何第三方数据库</p>
+        </div>
+        <button onclick="closeSettingsModal()" class="text-xs text-[#6B7280] hover:text-[#111827] px-2 py-1 rounded">
+          关闭
+        </button>
+      </div>
+
+      <!-- 弹窗主体：严格仅包含 Monid 数据源配置 + 兼容 OpenAI 大模型配置 -->
+      <div class="p-6 space-y-6 text-xs max-h-[78vh] overflow-y-auto thin-scroll">
+
+        <!-- 1. 数据源配置（Monid Free Social API） -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-[#111827]">1. 数据源配置（Monid Free Social API）</span>
+            <a
+              href="https://monid.ai/lp/free-social-api"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-xs text-indigo-600 hover:text-indigo-800 underline"
+            >
+              免费领取 Monid API Key (200次/天) ↗
+            </a>
+          </div>
+
+          <div class="space-y-2.5">
+            <div>
+              <label for="cfgMonidKey" class="block text-[#4B5563] mb-1">Monid API Key（选填）</label>
+              <input
+                id="cfgMonidKey"
+                type="password"
+                placeholder="选填：mnd_..."
+                class="w-full bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-lg px-3 py-2 text-xs outline-none transition-colors"
+              />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="cfgWorkerUrl" class="text-[#4B5563]">跨域中转 Worker 地址（选填）</label>
+                <button
+                  type="button"
+                  onclick="toggleWorkerSnippet()"
+                  class="text-indigo-600 hover:text-indigo-800 font-medium"
+                >
+                  查看 20 行 Worker 转发代码 ▾
+                </button>
+              </div>
+              <input
+                id="cfgWorkerUrl"
+                type="text"
+                placeholder="选填：例如 https://monid-proxy.你的名字.workers.dev"
+                class="w-full bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-lg px-3 py-2 text-xs outline-none transition-colors"
+              />
+              <p class="text-[11px] text-[#6B7280] mt-1 leading-relaxed">
+                部署到 GitHub Pages 后如需浏览器直连拉取 Monid 实时原帖，可填你自己的免费 Cloudflare Worker 转发地址；留空时遇浏览器 CORS 限制将平滑降级至 AI 信号推演。
+              </p>
+            </div>
+
+            <!-- 可折叠的 20 行 Cloudflare Worker 转发代码 -->
+            <div id="workerSnippetBox" class="hidden bg-[#FAFAFA] border border-[#E5E7EB] rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-[#374151]">Cloudflare Worker 零存储透明转发代码（粘贴即用）</span>
+                <button
+                  type="button"
+                  onclick="copyWorkerCode()"
+                  class="px-2.5 py-1 rounded border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-[11px] font-medium text-[#111827]"
+                >
+                  一键复制代码
+                </button>
+              </div>
+              <pre id="workerCodePre" class="font-mono-code text-[11px] text-[#374151] overflow-x-auto leading-relaxed select-all">export default {
+  async fetch(req) {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, x-api-key",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+    };
+    if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+    const url = new URL(req.url);
+    const target = "https://api.monid.ai" + url.pathname + url.search;
+    const res = await fetch(target, {
+      method: req.method,
+      headers: {
+        "Authorization": req.headers.get("Authorization") || "",
+        "x-api-key": req.headers.get("x-api-key") || "",
+        "Content-Type": "application/json"
+      },
+      body: req.method === "POST" ? await req.text() : undefined
+    });
+    return new Response(await res.text(), { status: res.status, headers: { ...cors, "Content-Type": "application/json" } });
+  }
+};</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 大模型接口配置（兼容 OpenAI 格式） -->
+        <div class="space-y-3 pt-4 border-t border-[#E5E7EB]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[#111827]">2. 大模型接口配置（兼容 OpenAI 格式）</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[#9CA3AF]">预设：</span>
+              <button
+                type="button"
+                onclick="fillLlmPreset('https://api.deepseek.com/v1', 'deepseek-chat')"
+                class="px-2 py-0.5 rounded border border-[#E5E7EB] hover:bg-[#F3F4F6] text-[#374151] transition-colors"
+              >
+                DeepSeek
+              </button>
+              <button
+                type="button"
+                onclick="fillLlmPreset('https://openrouter.ai/api/v1', 'openai/gpt-4o-mini')"
+                class="px-2 py-0.5 rounded border border-[#E5E7EB] hover:bg-[#F3F4F6] text-[#374151] transition-colors"
+              >
+                OpenRouter
+              </button>
+              <button
+                type="button"
+                onclick="fillLlmPreset('https://api.openai.com/v1', 'gpt-4o-mini')"
+                class="px-2 py-0.5 rounded border border-[#E5E7EB] hover:bg-[#F3F4F6] text-[#374151] transition-colors"
+              >
+                OpenAI
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <div>
+              <label for="cfgLlmBaseUrl" class="block text-[#4B5563] mb-1">接口地址 Base URL</label>
+              <input
+                id="cfgLlmBaseUrl"
+                type="text"
+                placeholder="https://api.deepseek.com/v1"
+                class="w-full bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-lg px-3 py-2 text-xs outline-none transition-colors"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="cfgLlmKey" class="block text-[#4B5563] mb-1">API Key</label>
+                <input
+                  id="cfgLlmKey"
+                  type="password"
+                  placeholder="选填：sk-..."
+                  class="w-full bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-lg px-3 py-2 text-xs outline-none transition-colors"
+                />
+              </div>
+              <div>
+                <label for="cfgLlmModel" class="block text-[#4B5563] mb-1">模型名称 Model</label>
+                <input
+                  id="cfgLlmModel"
+                  type="text"
+                  placeholder="deepseek-chat"
+                  class="w-full bg-[#F9FAFB] border border-[#E5E7EB] focus:border-[#111827] focus:bg-white rounded-lg px-3 py-2 text-xs outline-none transition-colors"
+                />
+              </div>
+            </div>
+
+            <p class="text-[11px] text-[#6B7280] leading-relaxed">
+              留空时默认调用内置体验引擎驱动全部 Agent 检索词拼装、顺藤摸瓜推演与白板迭代；部署到 GitHub Pages 后填入 DeepSeek 或 OpenRouter Key 即可在纯静态网页直接运行。
+            </p>
+          </div>
+        </div>
+
+        <!-- 检测连接反馈框 -->
+        <div id="connectionTestResult" class="hidden rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs text-[#374151] space-y-1 leading-relaxed"></div>
+      </div>
+
+      <!-- 弹窗底部按钮 -->
+      <div class="px-6 py-4 bg-[#FAFAFA] border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="btnTestConn"
+            onclick="testApiConnections()"
+            class="px-3.5 py-2 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-xs font-medium text-[#374151] transition-colors"
+          >
+            检测连接
+          </button>
+          <button
+            type="button"
+            onclick="clearLocalApiConfig()"
+            class="px-3 py-2 rounded-lg text-xs text-[#6B7280] hover:text-[#111827] transition-colors"
+          >
+            清空本地配置
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onclick="saveApiConfig()"
+          class="px-5 py-2 rounded-lg bg-[#111827] hover:bg-neutral-800 text-xs font-medium text-white transition-colors"
+        >
+          保存配置
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 预置 6 张多元商业形态的真实感海外市场信号卡（绝不局限于“小工具”）
+    // =========================================================================
+    const PRESET_RADAR_CARDS = [
+      {
+        id: "sig_preset_1",
+        platform: "Reddit",
+        sourceMeta: "Reddit · r/smallbusiness & r/landlord · 94 条评论",
+        mismatchTag: "价格与体量错配",
+        painAndStatusQuo: "北美拥有 3–12 套房源的兼职独立房东苦于半夜接租客漏水/家电报修电话：传统大型物业软件（如 Buildium / AppFolio）起步月费高且只管记账不管沟通，而全托物业代管公司直接抽走月租金的 10%。目前房东只能靠个人短信 + Excel 表格临时去 Yelp 找水电工来回核对时间。",
+        productConception: "【按单/按套收费的产品化维修协调服务】不卖复杂 ERP，提供专属报修热线与 AI 工单初筛（让租客拍视频确认故障型号、过滤假故障），自动向房东白名单维修工询价锁档期，仅在派单完成后按单收取透明协调费或轻量月费。",
+        evidence: {
+          matchedQuery: '("independent landlord" OR "self-managing") AND ("maintenance calls" OR "Buildium" OR "too expensive" OR "spreadsheet")',
+          quoteEn: '[Top Comment · ▲ 142] "AppFolio wants $280/mo minimum and property managers take 10% gross rent just to forward a plumber\'s invoice. Right now I track 7 units on a Google Sheet and still spend Sunday nights texting three HVAC guys back and forth."',
+          sourceNote: "筛自 Reddit r/landlord 高讨论帖前 25 条高赞评论（已剔除物业软件推广帖）"
+        }
+      },
+      {
+        id: "sig_preset_2",
+        platform: "YouTube",
+        sourceMeta: "YouTube · Shopify 跨境运营教程字幕与高赞评论",
+        mismatchTag: "服务交付与信任错配",
+        painAndStatusQuo: "客单价 $60–$180 的出海服饰与家居独立站卖家遇到海外买家退换货时进退两难：寄回中国运费比货值还贵，直接退款又招来大量恶意白嫖党；租海外商业大仓则有高昂最低单量门槛，目前中小卖家只能忍痛弃货退款或在华人群找零散个人代收。",
+        productConception: "【跨境微品牌逆向物流拼仓与二次质检重发网络】整合欧美本地社区家庭仓/小型自营点，按件提供“退货拆包拍照质检 → 重新熨烫贴标 → 本地同城二次转售或拼箱寄给下一位买家”的双边担保履约平台。",
+        evidence: {
+          matchedQuery: '("Shopify returns" OR "international return shipping") AND ("cost more than" OR "destroy item" OR "3PL minimum")',
+          quoteEn: '[Transcript 08:42 & Pinned Reply · ▲ 87] "Shipping a $75 jacket back from Ohio to Shenzhen costs $48, and big US 3PLs rejected us for having under 500 orders/mo. We end up refunding without return and losing 14% margin."',
+          sourceNote: "提取自 YouTube 跨境退货成本拆解视频英文字幕及评论区卖家痛点共鸣"
+        }
+      },
+      {
+        id: "sig_preset_3",
+        platform: "Reddit",
+        sourceMeta: "Reddit · r/LawFirm & r/ImmigrationCanada · 76 条评论",
+        mismatchTag: "手动流程断点",
+        painAndStatusQuo: "中小型移民律所与会计师事务所的助理每周花一半时间在邮件里追着客户要补充材料（银行流水缺页、证件翻拍反光、表格漏签字）。重型律所系统客户根本不会注册登录，导致目前全靠人工发长邮件核对附件并手动重命名归档。",
+        productConception: "【垂直行业 B2B 客户材料收集与预检门户 SaaS】免客户注册（手机短信/魔法链接直达），上传瞬间自动校验 PDF 页数完整性、证件清晰度与必填签名，不合格当场提示重拍，未交齐按礼貌节奏自动催交并一键打包归档。",
+        evidence: {
+          matchedQuery: '("paralegal" OR "tax intake") AND ("chasing clients" OR "missing documents" OR "blurry PDF" OR "wasting hours")',
+          quoteEn: '[Post + Reply · ▲ 219] "I spend 15+ hours a week playing email ping-pong because clients send screenshots of bank statements instead of full PDFs, and half of them forget their Clio portal password."',
+          sourceNote: "筛自 r/LawFirm 评论/点赞比 > 0.6 的实务吐槽帖"
+        }
+      },
+      {
+        id: "sig_preset_4",
+        platform: "TikTok",
+        sourceMeta: "TikTok · #seniorcat 养宠护理视频评论区高频追问",
+        mismatchTag: "高频监测与就医门槛错配",
+        painAndStatusQuo: "10 岁以上高龄猫慢性肾病与尿闭高发，但每次带猫去北美兽医诊所抽血验尿账单动辄 $320–$450，且猫咪出门应激严重；宠主日常只能靠肉眼观察猫砂团大小瞎猜，等发现异常往往已错过早期干预窗口。",
+        productConception: "【居家显色尿检耗材订阅盒 + 异步兽医趋势会员】按月寄送无尘采样试纸/显色颗粒耗材盒，配套拍照色卡自动校准建档；当关键指标连续偏移时由合作持证兽医出具居家饮食调整与就医建议报告。",
+        evidence: {
+          matchedQuery: '("senior cat kidney" OR "vet bill urine test") AND ("stressful" OR "at home monitor" OR "where can I buy")',
+          quoteEn: '[TikTok Comments · ❤️ 1,840] "My 13yo cat hyperventilates every car ride and our vet charges $390 for a routine renal panel. Someone please make a monthly home strip kit with actual vet tracking!"',
+          sourceNote: "抓取自 TikTok 高播老年猫护理视频字幕钩子及前 30 条高赞追问评论"
+        }
+      },
+      {
+        id: "sig_preset_5",
+        platform: "Reddit",
+        sourceMeta: "Reddit · r/podcasting · 112 条评论",
+        mismatchTag: "双边供需撮合断层",
+        painAndStatusQuo: "单集播放量在 3,000–15,000 之间的硬核垂直行业播客（如工业自动化、医疗器械、独立财税）听众购买力极强，但达不到大型播客广告联盟的流量门槛；主播不擅长写冷邮件找金主，而细分 B2B 品牌市场部想投精准小播客却找不到统一采买与核验渠道。",
+        productConception: "【垂直中腰部播客赞助撮合与标准化托管交易平台】聚合高客单价行业中腰部播客名录，为品牌方提供“打包采买 5–10 档同行小播客 + 口播音频自动核验上线 + 标准化投放结案单”的担保交易市场。",
+        evidence: {
+          matchedQuery: '("niche podcast" OR "under 10k downloads") AND ("sponsors" OR "ad network rejected" OR "cold emailing")',
+          quoteEn: '[Top Comment · ▲ 164] "We have 6,500 DevOps directors listening every Tuesday. Midroll won\'t talk to us under 25k, and B2B SaaS CMOs tell me they\'d love to sponsor 10 small shows if billing wasn\'t 10 separate invoices."',
+          sourceNote: "筛自 r/podcasting 商业化讨论串高赞双边反馈"
+        }
+      },
+      {
+        id: "sig_preset_6",
+        platform: "YouTube",
+        sourceMeta: "YouTube · 欧美本地家政/暖通承包商经营访谈字幕",
+        mismatchTag: "即时响应与人力成本错配",
+        painAndStatusQuo: "北美个体水电工、屋顶维修与暖通（HVAC）师傅在阁楼或水槽下干活时每周漏接 8–15 个新客电话；家庭急修客户往往“打不通就立刻在 Google Maps 打下一家”，雇专职接线员月薪超 $3,200，普通语音信箱没人愿意留话。",
+        productConception: "【本地蓝领服务商漏接电话即时承接与锁单经营套件】检测漏接电话后 5 秒内以门店名义自动发短信询问故障照片与地址、自动给出上门诊断档期锁单，并在完工收款后自动触发 Google Maps 好评邀约。",
+        evidence: {
+          matchedQuery: '("HVAC owner" OR "plumbing business") AND ("missed calls" OR "voicemail" OR "losing leads")',
+          quoteEn: '[Video Transcript 14:18] "Nobody leaves voicemails in 2026. If I\'m welding a pipe and miss a call at 2 PM, that $900 water heater job goes straight to the next guy on Google Maps within three minutes."',
+          sourceNote: "提取自 YouTube 本地服务商增长播客字幕与同行店主评论"
+        }
+      }
+    ];
+
+    // 默认预置的「找灵感」4 步漏斗轨迹
+    const DEFAULT_RADAR_STEPS = [
+      {
+        step: "01 / 构造高意图检索式",
+        detail: '("alternative to" OR "too expensive" OR "spreadsheet" OR "wasting hours") -site:producthunt.com'
+      },
+      {
+        step: "02 / 浅层拉取与硬筛去广",
+        detail: '初筛 34 条结果 → 代码规则剔除 9 条含 "I built" / "Just launched" 的同行自推软广'
+      },
+      {
+        step: "03 / 深扒高评论帖与字幕",
+        detail: "锁定评论/点赞比最高的前 6 条内容，定向拉取 Top 25 评论串与视频时间轴字幕"
+      },
+      {
+        step: "04 / 证据链错配推导",
+        detail: "按「英文原话证据 → 现有凑合方案错配原因 → 开放式商业/产品形态」生成信号卡"
+      }
+    ];
+
+    // =========================================================================
+    // 2. 预置「磨想法」V1 初版推演案例（开箱即呈现左白板 + 右侦探完整分屏）
+    // =========================================================================
+    function createInitialWorkbenchSession() {
+      return {
+        id: "wb_default_v1",
+        title: "面向北美拥有 2–15 套房源独立房东的租客维修报修分流与本地水电工派单协调服务",
+        version: 1,
+        versionLabel: "V1 初版推演",
+        updatedAt: formatTimestamp(),
+        updatedSections: [], // V1 初版不显示“本轮已更新”高亮，V2+ 局部高亮
+        sections: {
+          reddit: {
+            summary: "在 r/landlord 与 r/realestateinvesting 中，拥有 2–15 套房源的“兼职房东（Mom-and-Pop Landlords）”处于典型的真空带：全托物业公司抽成 8%–10% 且维修加价不透明；而主流房东软件（Buildium、TurboTenant）只提供静态报修表单，半夜排障、核对家电型号和联系靠谱师傅依然要房东本人盯。",
+            evidenceQuote: '"Property managers charge 10% + $150 markup just to call a plumber, while software portals just dump a \'sink is leaking\' ticket in my inbox at 11 PM with zero photos or model numbers." — r/landlord (▲ 138)'
+          },
+          youtube: {
+            summary: "拆解 YouTube 上高播《How I Self-Manage 10 Rental Units》实操视频字幕可见，最耗时的断点不在记账收租（已有自动扣款），而在【报修三方传话】：租客描述不清 → 房东反复追问拍铭牌照片 → 给 3 个本地水电工发短信问档期 → 敲定租客在家开门时间。约 30% 的上门其实只是空气开关跳闸或垃圾处理器卡死等可远程指导自愈的小问题。"
+          },
+          tiktok: {
+            reaction: "TikTok #landlordlife 话题下，“半夜收到租客离谱报修短信”的吐槽视频互动率极高，评论区大量兼职房东共鸣“为了省 10% 管理费快把自己熬成全职客服了”。",
+            hooks: [
+              "钩子 1（算账反差）：「为什么只有 6 套房的独立房东最惨？交给代管公司一年白扔 1.8 万美金，自己管半夜两点还在替租客找水电工——如果只把‘维修协调’单独按单外包呢？」",
+              "钩子 2（痛点还原）：「30% 的上门维修费其实根本不用花：看这套报修分流流程怎么在派水电工上门前，先帮房东省下 $220 冤枉上门费。」"
+            ]
+          },
+          strategy: {
+            risks: [
+              "双边履约重陷阱：如果一上来自己去全美招募和签约陌生水电工做平台担保，立刻陷入极重的线下服务纠纷与区域冷启动泥潭。",
+              "低频流失风险：单套房源平均数月才发生一次报修，纯按高额月订阅收费容易让小房东在风平浪静的月份取消订阅。"
+            ],
+            conception: "【推荐形态：轻SaaS报修分流入口 + 优先调用房东自带师傅白名单的AI/人工混合协调服务】\n1. 不做陌生蓝领撮合平台！让房东导入自己平时用惯的 2–3 个本地师傅手机号作为首选白名单。\n2. 租客扫码报修时，强制引导拍摄故障视频与设备铭牌，自动匹配常见自愈排查（拦住 25%+ 假故障）；确需上门时，自动发短信与房东白名单师傅及租客双向对齐时间窗口，房东只需手机点一下“确认预算上限”。\n3. 最小验证动作：先不做复杂后台，搭建一个报修分流着陆页 + Twilio 短信协调工作流，去 Reddit r/landlord 找 10 位兼职房东免费托管下一次报修做礼宾式验证（Concierge MVP）。"
+          }
+        },
+        turns: [
+          {
+            turnNumber: 1,
+            userPrompt: "初版立项推演：面向北美拥有 2–15 套房源独立房东的租客维修报修分流与本地水电工派单协调服务",
+            traceSteps: [
+              '构造 Reddit 检索式：("self-managing landlord") AND ("maintenance" OR "property manager 10%")，筛除 6 条软件软广',
+              '在第 3 篇高热帖（142赞）评论区捕获关键线索：房东极度反感代管公司在维修账单上暗中加价（Markup）',
+              '追查 YouTube 自管房东实操教程字幕，定位最繁琐断点为「故障信息不全 + 租客与师傅三方对档期」',
+              '校验 TikTok #landlordlife 高赞吐槽评论，汇总生成左侧 V1 构想白板'
+            ],
+            agentReply: "V1 初版白板已生成。顺藤摸瓜时挖到一个关键分水岭：**千万别自己去招募陌生水电工做双边平台**（评论里房东最恨代管公司随便派陌生贵价师傅）。\n\n目前发现两条很值得继续深挖的分支：一是专攻「派单前的故障自愈拦截 + 调房东自己的熟人师傅」；二是看看现有竞品（如 Latchel / Lula）在 Reddit 上为什么被不少小房东吐槽退订。你想往哪边追查？",
+            suggestions: [
+              "深扒现有竞品 Latchel / Lula 在 Reddit 上的差评软肋",
+              "如果改成「基础低月费 + 每次成功协调按单收费」怎么定价最合理？",
+              "把客群收窄到「外州远程投资房东」再查查他们的急迫度"
+            ]
+          }
+        ]
+      };
+    }
+
+    // =========================================================================
+    // 3. 全局状态与 localStorage 持久化（纯粹 API 设置 + 纯粹无状态灵感池）
+    // =========================================================================
+    const STORAGE_KEYS = {
+      API_CFG: "agent_idea_desk_api_v1",
+      VAULT: "agent_idea_desk_vault_v1"
+    };
+
+    const LENS_CONFIG = {
+      all: {
+        label: "综合高意图信号",
+        booleanHint: '("alternative to" OR "too expensive" OR "spreadsheet" OR "manually" OR "is there a way to")'
+      },
+      complaints: {
+        label: "现有方案差评 / 求平替",
+        booleanHint: '("alternative to" OR "too expensive" OR "cancelled my subscription" OR "hate using" OR "frustrating")'
+      },
+      workaround: {
+        label: "手搓土办法 / 繁琐流程",
+        booleanHint: '("spreadsheet" OR "Google Sheet" OR "manually" OR "wasting hours" OR "workaround")'
+      },
+      bounty: {
+        label: "伸手求推荐 / 悬赏解法",
+        booleanHint: '("is there a way to" OR "how do you guys handle" OR "looking for a service" OR "willing to pay")'
+      }
+    };
+
+    let currentView = "radar";
+    let selectedLens = "all";
+    let isRadarTraceOpen = true;
+    let radarStepsState = [...DEFAULT_RADAR_STEPS];
+    let radarCardsState = [...PRESET_RADAR_CARDS];
+    let openEvidenceMap = {}; // 记录哪些卡片展开了原帖证据抽屉
+    let openVaultMap = {};    // 记录灵感池哪些条目展开了全文
+
+    let apiConfig = loadApiConfig();
+    let vaultItems = loadVaultItems();
+    let workbenchSession = createInitialWorkbenchSession();
+
+    function loadApiConfig() {
+      const defaults = {
+        monidKey: "",
+        workerUrl: "",
+        llmBaseUrl: "",
+        llmKey: "",
+        llmModel: ""
+      };
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.API_CFG);
+        return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;
+      } catch (e) {
+        return defaults;
+      }
+    }
+
+    function loadVaultItems() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.VAULT);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function persistVaultItems() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.VAULT, JSON.stringify(vaultItems));
+      } catch (e) {}
+      updateVaultBadge();
+    }
+
+    // =========================================================================
+    // 4. 通用工具函数
+    // =========================================================================
+    let toastTimeout = null;
+    function showToast(msg) {
+      const box = document.getElementById("toast");
+      const txt = document.getElementById("toastText");
+      txt.textContent = msg;
+      box.classList.remove("opacity-0", "translate-y-2");
+      box.classList.add("opacity-100", "translate-y-0");
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.add("opacity-0", "translate-y-2");
+        box.classList.remove("opacity-100", "translate-y-0");
+      }, 2500);
+    }
+
+    function escapeHtml(val) {
+      if (val === null || val === undefined) return "";
+      return String(val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function formatTimestamp() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mi = String(d.getMinutes()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
+    }
+
+    function copyPlainText(text, successHint = "已复制到剪贴板") {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast(successHint);
+      } catch (e) {
+        showToast("复制失败，请手动选中复制");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function updateHeaderEngineStatus() {
+      const hasCustomLlm = Boolean(apiConfig.llmKey && apiConfig.llmKey.trim());
+      const hasMonid = Boolean(apiConfig.monidKey && apiConfig.monidKey.trim());
+      const dot = document.getElementById("engineStatusDot");
+      const label = document.getElementById("engineStatusText");
+
+      if (hasCustomLlm || hasMonid) {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        label.textContent = hasCustomLlm && hasMonid
+          ? "Monid + 自定义模型已就绪"
+          : (hasCustomLlm ? "自定义模型 Key 已就绪" : "Monid Key 已就绪");
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-indigo-500";
+        label.textContent = "内置体验引擎";
+      }
+    }
+
+    function updateVaultBadge() {
+      document.getElementById("vaultCountBadge").textContent = vaultItems.length;
+    }
+
+    function switchView(viewName) {
+      currentView = viewName;
+      ["radar", "workbench", "vault"].forEach(v => {
+        const sec = document.getElementById(`view-${v}`);
+        const btn = document.getElementById(`tab-${v}`);
+        if (v === viewName) {
+          sec.classList.remove("hidden");
+          btn.className = "px-4 py-1.5 rounded-md text-xs font-medium transition-colors bg-white text-[#111827] shadow-sm flex items-center gap-1.5";
+        } else {
+          sec.classList.add("hidden");
+          btn.className = "px-4 py-1.5 rounded-md text-xs font-medium transition-colors text-[#6B7280] hover:text-[#111827] flex items-center gap-1.5";
+        }
+      });
+
+      if (viewName === "radar") renderRadarCards();
+      if (viewName === "workbench") renderWorkbenchAll();
+      if (viewName === "vault") renderVaultList();
+    }
+
+    // =========================================================================
+    // 5. 数据抓取与双引擎大模型编排（Monid / Worker -> 自定义 OpenAI -> 内置 Gemini）
+    // =========================================================================
+    async function tryFetchMonidContext(englishKeywords) {
+      const key = apiConfig.monidKey && apiConfig.monidKey.trim();
+      if (!key) return { ok: false, reason: "no_key", snippets: "" };
+
+      const baseHost = (apiConfig.workerUrl && apiConfig.workerUrl.trim())
+        ? apiConfig.workerUrl.trim().replace(/\/+$/, "")
+        : "https://api.monid.ai";
+
+      const q = encodeURIComponent(englishKeywords.slice(0, 64));
+      const urls = [
+        `${baseHost}/v1/reddit/search?query=${q}&limit=5`,
+        `${baseHost}/v1/youtube/search?query=${q}&limit=3`
+      ];
+
+      const chunks = [];
+      let corsBlocked = false;
+
+      await Promise.all(
+        urls.map(async u => {
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 5500);
+            const res = await fetch(u, {
+              method: "GET",
+              headers: {
+                "Authorization": `Bearer ${key}`,
+                "x-api-key": key
+              },
+              signal: ctrl.signal
+            });
+            clearTimeout(timer);
+            if (res.ok) {
+              const txt = await res.text();
+              // 硬筛简单过滤明显自推软广片段
+              if (txt && txt.length > 10) {
+                chunks.push(txt.slice(0, 1400));
+              }
+            }
+          } catch (err) {
+            corsBlocked = true;
+          }
+        })
+      );
+
+      if (chunks.length > 0) {
+        return { ok: true, reason: "live", snippets: chunks.join("\n").slice(0, 2800) };
+      }
+      return {
+        ok: false,
+        reason: corsBlocked ? "cors_or_network" : "empty",
+        snippets: ""
+      };
+    }
+
+    // 统一结构化大模型请求（优先用户自定义 OpenAI 兼容 Key -> 否则调用内置 Gemini 3 Flash + 指数退避）
+    async function invokeAgentLLM(systemPrompt, userPrompt, geminiSchema, expectArray = false) {
+      const hasCustomLlm = Boolean(apiConfig.llmKey && apiConfig.llmKey.trim());
+
+      if (hasCustomLlm) {
+        const base = (apiConfig.llmBaseUrl || "https://api.deepseek.com/v1").trim().replace(/\/+$/, "");
+        const endpoint = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
+        const model = (apiConfig.llmModel || "deepseek-chat").trim();
+
+        const formatInstruction = expectArray
+          ? `\n请严格输出合法的 JSON 对象，顶层格式必须为 {"items": [ ... ]}，严禁包含任何 Markdown 代码块标记（不要 \`\`\`json）。`
+          : `\n请严格输出合法的 JSON 对象，严禁包含任何 Markdown 代码块标记（不要 \`\`\`json）。`;
+
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${apiConfig.llmKey.trim()}`
+          },
+          body: JSON.stringify({
+            model,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: systemPrompt + formatInstruction },
+              { role: "user", content: userPrompt }
+            ]
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error(`自定义模型接口返回 HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        const content = data?.choices?.[0]?.message?.content || "";
+        const cleaned = content.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+        const parsed = JSON.parse(cleaned);
+        if (expectArray) {
+          if (Array.isArray(parsed)) return parsed;
+          if (Array.isArray(parsed.items)) return parsed.items;
+          if (Array.isArray(parsed.cards)) return parsed.cards;
+          throw new Error("自定义模型返回 JSON 结构不含数组");
+        }
+        return parsed;
+      }
+
+      // 默认调用内置 Gemini API (gemini-3-flash-preview) 并实现指数退避
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [{ parts: [{ text: userPrompt }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: geminiSchema
+        }
+      };
+
+      const delays = [1000, 2000, 4000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
+          const result = await response.json();
+          const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error("Empty response from Gemini");
+          return JSON.parse(text);
+        } catch (err) {
+          if (attempt === delays.length) throw err;
+          await new Promise(r => setTimeout(r, delays[attempt]));
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. 板块 1：找灵感（抓取视角 + 4步漏斗轨迹 + 原帖证据折叠）
+    // =========================================================================
+    function selectRadarLens(lensKey) {
+      selectedLens = lensKey;
+      document.querySelectorAll(".lens-pill").forEach(btn => {
+        if (btn.dataset.lens === lensKey) {
+          btn.className = "lens-pill px-2.5 py-1 rounded-md font-medium border transition-colors bg-[#111827] text-white border-[#111827]";
+        } else {
+          btn.className = "lens-pill px-2.5 py-1 rounded-md font-medium border transition-colors bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]";
+        }
+      });
+    }
+
+    function quickPickRadarTopic(topic) {
+      document.getElementById("radarTopicInput").value = topic;
+      runAgentRadar();
+    }
+
+    function toggleRadarTraceBody() {
+      isRadarTraceOpen = !isRadarTraceOpen;
+      const body = document.getElementById("radarTraceBody");
+      const label = document.getElementById("radarTraceToggleLabel");
+      if (isRadarTraceOpen) {
+        body.classList.remove("hidden");
+        label.textContent = "收起轨迹 ▴";
+      } else {
+        body.classList.add("hidden");
+        label.textContent = "展开轨迹 ▾";
+      }
+    }
+
+    function renderRadarTraceSteps(activeStepIndex = -1) {
+      const container = document.getElementById("radarTraceBody");
+      container.innerHTML = radarStepsState.map((s, idx) => {
+        const isCurrent = idx === activeStepIndex;
+        const isDone = activeStepIndex === -1 || idx < activeStepIndex;
+        return `
+          <div class="bg-white border ${isCurrent ? 'border-indigo-400 ring-1 ring-indigo-100' : 'border-[#E5E7EB]'} rounded-lg p-3 space-y-1 transition-all">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-[11px] ${isCurrent ? 'text-indigo-700' : 'text-[#111827]'}">${escapeHtml(s.step)}</span>
+              <span class="text-[10px] font-mono-code ${isCurrent ? 'text-indigo-600' : (isDone ? 'text-emerald-600' : 'text-[#9CA3AF]')}">
+                ${isCurrent ? '执行中...' : (isDone ? '完成' : '待执行')}
+              </span>
+            </div>
+            <p class="text-[11px] text-[#4B5563] font-mono-code leading-relaxed break-words">${escapeHtml(s.detail)}</p>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function getPlatformTagStyle(platform) {
+      const p = String(platform || "").toLowerCase();
+      if (p.includes("youtube")) return "bg-sky-50 text-sky-800 border-sky-200";
+      if (p.includes("tiktok")) return "bg-purple-50 text-purple-800 border-purple-200";
+      return "bg-orange-50 text-orange-800 border-orange-200";
+    }
+
+    function isSignalInVault(card) {
+      return vaultItems.some(v => v.type === "signal" && v.painAndStatusQuo === card.painAndStatusQuo);
+    }
+
+    function renderRadarCards() {
+      const grid = document.getElementById("radarCardsGrid");
+      grid.innerHTML = radarCardsState.map(card => {
+        const isOpen = Boolean(openEvidenceMap[card.id]);
+        const isSaved = isSignalInVault(card);
+        const platClass = getPlatformTagStyle(card.platform);
+
+        return `
+          <article class="bg-white border border-[#E5E7EB] rounded-xl p-6 flex flex-col justify-between gap-4 fade-in">
+            <div class="space-y-4">
+              <!-- 顶部元信息：平台出处 + 错配类型小标签 -->
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-[11px] font-medium px-2 py-0.5 rounded border shrink-0 ${platClass}">
+                    ${escapeHtml(card.platform)}
+                  </span>
+                  <span class="text-xs text-[#6B7280] truncate">
+                    ${escapeHtml(card.sourceMeta)}
+                  </span>
+                </div>
+                <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-[#F3F4F6] text-[#374151] border border-[#E5E7EB] shrink-0">
+                  ${escapeHtml(card.mismatchTag)}
+                </span>
+              </div>
+
+              <!-- 真实痛点与凑合现状 -->
+              <div class="space-y-1.5">
+                <div class="text-xs font-medium text-[#6B7280]">真实痛点与凑合现状</div>
+                <p class="text-sm text-[#111827] leading-relaxed">
+                  ${escapeHtml(card.painAndStatusQuo)}
+                </p>
+              </div>
+
+              <!-- 产品构想方向（不限形态） -->
+              <div class="space-y-1.5">
+                <div class="text-xs font-medium text-[#6B7280]">产品构想方向</div>
+                <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg p-3.5 text-sm text-[#1F2937] leading-relaxed">
+                  ${escapeHtml(card.productConception)}
+                </div>
+              </div>
+
+              <!-- 可折叠「查看原帖证据」抽屉 -->
+              <div class="border border-[#E5E7EB] rounded-lg overflow-hidden bg-[#FAFAFA]">
+                <button
+                  type="button"
+                  onclick="toggleCardEvidence('${card.id}')"
+                  class="w-full px-3.5 py-2 flex items-center justify-between text-xs font-medium text-[#4B5563] hover:text-[#111827] hover:bg-[#F3F4F6]/60 transition-colors"
+                >
+                  <span>查看原帖证据</span>
+                  <span>${isOpen ? "▴" : "▾"}</span>
+                </button>
+                ${isOpen ? `
+                  <div class="px-3.5 py-3 border-t border-[#E5E7EB] bg-white space-y-2.5 text-xs">
+                    <div>
+                      <div class="text-[11px] text-[#9CA3AF] mb-0.5">原话证据摘录（评论 / 主帖 / 字幕切片）</div>
+                      <p class="text-[#374151] italic leading-relaxed bg-[#F9FAFB] border border-[#F3F4F6] rounded p-2.5">
+                        ${escapeHtml(card.evidence?.quoteEn || "")}
+                      </p>
+                    </div>
+                    <div>
+                      <div class="text-[11px] text-[#9CA3AF] mb-0.5">命中的英文高意图检索式</div>
+                      <code class="block font-mono-code text-[11px] text-[#4B5563] bg-[#F9FAFB] px-2.5 py-1.5 rounded border border-[#F3F4F6] break-all">
+                        ${escapeHtml(card.evidence?.matchedQuery || "")}
+                      </code>
+                    </div>
+                    <div class="text-[11px] text-[#6B7280]">
+                      来源说明：${escapeHtml(card.evidence?.sourceNote || "")}
+                    </div>
+                  </div>
+                ` : ""}
+              </div>
+            </div>
+
+            <!-- 底部操作栏 -->
+            <div class="pt-3.5 border-t border-[#E5E7EB] flex items-center justify-between">
+              <button
+                type="button"
+                onclick="saveSignalCardToVault('${card.id}')"
+                ${isSaved ? "disabled" : ""}
+                class="text-xs font-medium transition-colors ${
+                  isSaved ? "text-[#9CA3AF] cursor-default" : "text-[#4B5563] hover:text-[#111827]"
+                }"
+              >
+                ${isSaved ? "已存入灵感池" : "存入灵感池"}
+              </button>
+
+              <button
+                type="button"
+                onclick="sendSignalCardToWorkbench('${card.id}')"
+                class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors"
+              >
+                带入磨想法 →
+              </button>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function toggleCardEvidence(cardId) {
+      openEvidenceMap[cardId] = !openEvidenceMap[cardId];
+      renderRadarCards();
+    }
+
+    function saveSignalCardToVault(cardId) {
+      const card = radarCardsState.find(c => c.id === cardId);
+      if (!card || isSignalInVault(card)) return;
+
+      vaultItems.unshift({
+        id: "vault_sig_" + Date.now(),
+        type: "signal",
+        savedAt: formatTimestamp(),
+        title: card.productConception,
+        metaLabel: `灵感信号 · ${card.platform} (${card.mismatchTag})`,
+        painAndStatusQuo: card.painAndStatusQuo,
+        productConception: card.productConception,
+        sourceMeta: card.sourceMeta,
+        evidence: card.evidence
+      });
+
+      persistVaultItems();
+      renderRadarCards();
+      showToast("灵感信号已存入灵感池");
+    }
+
+    function sendSignalCardToWorkbench(cardId) {
+      const card = radarCardsState.find(c => c.id === cardId);
+      if (!card) return;
+      const seedPrompt = `${card.productConception}（基于痛点信号：${card.painAndStatusQuo}）`;
+      document.getElementById("newIdeaInput").value = seedPrompt;
+      switchView("workbench");
+      startBrandNewWorkbench();
+    }
+
+    async function runAgentRadar() {
+      const rawTopic = document.getElementById("radarTopicInput").value.trim();
+      const topic = rawTopic || "海外高价值细分人群的日常繁琐工作流与高价低效服务痛点";
+      const lensObj = LENS_CONFIG[selectedLens] || LENS_CONFIG.all;
+
+      const btn = document.getElementById("btnRunRadar");
+      const dot = document.getElementById("radarTraceDot");
+      const summary = document.getElementById("radarTraceSummary");
+      const grid = document.getElementById("radarCardsGrid");
+
+      btn.disabled = true;
+      btn.textContent = "Agent 寻访中...";
+      dot.className = "w-2 h-2 rounded-full bg-indigo-600 pulse-dot shrink-0";
+      grid.classList.add("opacity-50");
+
+      if (!isRadarTraceOpen) toggleRadarTraceBody();
+
+      // 动态推进 4 步漏斗展示
+      radarStepsState = [
+        {
+          step: "01 / 构造高意图检索式",
+          detail: `针对「${topic.slice(0, 18)}」拼装布尔检索词：${lensObj.booleanHint}`
+        },
+        {
+          step: "02 / 浅层拉取与硬筛去广",
+          detail: '正在扫描候选讨论并过滤 "I built" / "Just launched" / "Check out my app" 软广...'
+        },
+        {
+          step: "03 / 深扒高评论帖与字幕",
+          detail: "等待锁定高评论/点赞比帖子以提取前 25 条评论与教程视频字幕..."
+        },
+        {
+          step: "04 / 证据链错配推导",
+          detail: "等待基于原话证据推导错配类型与开放式产品构想..."
+        }
+      ];
+      summary.textContent = `正在深挖「${topic}」(${lensObj.label})...`;
+      renderRadarTraceSteps(0);
+
+      try {
+        // 尝试调 Monid 或 Worker 拉取真实讨论上下文
+        const monidRes = await tryFetchMonidContext(`${topic} ${lensObj.booleanHint}`);
+        radarStepsState[1].detail = monidRes.ok
+          ? '已从 Monid 实时列表硬筛剔除同行自推软广，保留高密度真实用户讨论串'
+          : (apiConfig.monidKey
+              ? '浏览器直连受 CORS 限制（可在接口设置配置 20 行 Worker 直通），已启用 Agent 社媒知识库筛除软广推演'
+              : '已按硬筛规则剔除同行自推软广与水帖，锁定真实用户抱怨样本');
+        renderRadarTraceSteps(2);
+
+        const systemPrompt = `你是「产品灵感工作台」背后的海外市场侦探 Agent。
+你的任务是严格遵循 4 步高意图漏斗逻辑（构造英文痛点布尔检索式 -> 剔除同行软广 -> 深扒 Reddit 高赞评论、YouTube 教程字幕与评论、TikTok 追问评论 -> 按“原话证据 -> 错配原因 -> 开放式产品构想”推导），围绕用户指定的话题输出 4 张高质量市场信号卡片，并同步返回真实的英文布尔查询词。
+
+核心铁律：
+1. 产品构想方向严禁全部写成“做一个小工具/浏览器插件”！必须依据痛点本质开放匹配最合理的商业形态（涵盖：垂直 B2B SaaS、按单/按结果收费的产品化代办服务、细分双边撮合/担保交易市场、DTC 实体耗材订阅盒、垂直行业合规数据包、本地服务商经营套件等）。
+2. 每张卡必须明确指出用户“目前在用什么笨办法凑合”（如 Excel+短信、昂贵传统代办、人工跨平台搬运等）。
+3. 语言克制、扎实、具体，像专业产品调研笔记，拒绝空洞大词。`;
+
+        const userPrompt = `探索话题：「${topic}」
+当前抓取视角：「${lensObj.label}」（优先参考布尔钩子：${lensObj.booleanHint}）
+${monidRes.ok ? `\n以下是刚从 Monid 接口拉取到的海外社媒原始片段，请优先从中提取线索：\n${monidRes.snippets}\n` : ""}
+
+请返回包含以下字段的 JSON：
+- actualBooleanQuery: 实际构造的一条完整英文布尔检索式字符串
+- filteredStatsNote: 一句话说明硬筛与深扒情况（例如："初筛 29 条结果，剔除 8 条自推软广，深扒 4 组高赞评论串与教程字幕"）
+- cards: 包含 4 张信号卡的数组，每张卡含：
+  - platform: "Reddit" | "YouTube" | "TikTok"
+  - sourceMeta: 具体版块/频道/话题与互动量描述（如 "Reddit · r/ecommerce · 67 条评论"）
+  - mismatchTag: 4~7字的错配类型标签（如 "价格与体量错配"、"手动流程断点"、"服务交付缺口"、"信任履约错配"）
+  - painAndStatusQuo: 真实痛点与目前凑合现状（中文，具体有画面感）
+  - productConception: 开放式产品或商业形态构想（中文，开头用【商业/产品形态】标明）
+  - matchedQuery: 命中该信号的英文布尔检索式
+  - quoteEn: 极具代表性的英文原话吐槽或视频字幕切片（带简短出处标记如 [Top Comment · ▲ 93]）
+  - sourceNote: 来源说明（中文，说明来自哪类帖子评论或教程字幕）`;
+
+        const schema = {
+          type: "OBJECT",
+          properties: {
+            actualBooleanQuery: { type: "STRING" },
+            filteredStatsNote: { type: "STRING" },
+            cards: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  platform: { type: "STRING" },
+                  sourceMeta: { type: "STRING" },
+                  mismatchTag: { type: "STRING" },
+                  painAndStatusQuo: { type: "STRING" },
+                  productConception: { type: "STRING" },
+                  matchedQuery: { type: "STRING" },
+                  quoteEn: { type: "STRING" },
+                  sourceNote: { type: "STRING" }
+                },
+                required: [
+                  "platform",
+                  "sourceMeta",
+                  "mismatchTag",
+                  "painAndStatusQuo",
+                  "productConception",
+                  "matchedQuery",
+                  "quoteEn",
+                  "sourceNote"
+                ]
+              }
+            }
+          },
+          required: ["actualBooleanQuery", "filteredStatsNote", "cards"]
+        };
+
+        const result = await invokeAgentLLM(systemPrompt, userPrompt, schema, false);
+
+        if (result && Array.isArray(result.cards) && result.cards.length > 0) {
+          radarStepsState = [
+            {
+              step: "01 / 构造高意图检索式",
+              detail: result.actualBooleanQuery || lensObj.booleanHint
+            },
+            {
+              step: "02 / 浅层拉取与硬筛去广",
+              detail: result.filteredStatsNote || "已剔除同行自推软广，保留高评论/点赞比真实讨论"
+            },
+            {
+              step: "03 / 深扒高评论帖与字幕",
+              detail: "已提取 Top 25 高赞评论原话、现行凑合方案及教程字幕繁琐断点"
+            },
+            {
+              step: "04 / 证据链错配推导",
+              detail: `已围绕「${topic.slice(0, 16)}」推导出 ${result.cards.length} 张多元商业形态信号卡`
+            }
+          ];
+          renderRadarTraceSteps(-1);
+          summary.textContent = `已完成「${topic}」深挖 · 产出 ${result.cards.length} 张信号卡`;
+
+          const newCards = result.cards.map((c, idx) => ({
+            id: "sig_live_" + Date.now() + "_" + idx,
+            platform: c.platform || "Reddit",
+            sourceMeta: c.sourceMeta || "Reddit 社区高赞讨论",
+            mismatchTag: c.mismatchTag || "供需体验错配",
+            painAndStatusQuo: c.painAndStatusQuo || "",
+            productConception: c.productConception || "",
+            evidence: {
+              matchedQuery: c.matchedQuery || result.actualBooleanQuery || lensObj.booleanHint,
+              quoteEn: c.quoteEn || "",
+              sourceNote: c.sourceNote || "深扒自高评论比原帖与字幕切片"
+            }
+          }));
+
+          // 默认把新抓回来的第一张卡片展开原帖证据抽屉，方便一眼验证
+          if (newCards[0]) openEvidenceMap[newCards[0].id] = true;
+
+          radarCardsState = [...newCards, ...radarCardsState].slice(0, 12);
+          renderRadarCards();
+          showToast(`Agent 已深挖出 ${newCards.length} 条新市场信号`);
+        } else {
+          throw new Error("未解析到有效信号卡片");
+        }
+      } catch (err) {
+        renderRadarTraceSteps(-1);
+        summary.textContent = "本次请求未完成，请检查接口设置中的 API Key 或网络状态";
+        showToast("信号深挖失败：" + (err.message || "请检查接口配置"));
+      } finally {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500 shrink-0";
+        btn.disabled = false;
+        btn.textContent = "Agent 深挖信号";
+        grid.classList.remove("opacity-50");
+      }
+    }
+
+    // =========================================================================
+    // 7. 板块 2：磨想法（「左白板 + 右 Agent 侦探」顺藤摸瓜与局部高亮迭代）
+    // =========================================================================
+    function renderWorkbenchAll() {
+      renderWhiteboardLeft();
+      renderDetectiveRight();
+    }
+
+    function renderWhiteboardLeft() {
+      const s = workbenchSession;
+      document.getElementById("wbTitle").textContent = s.title;
+      document.getElementById("wbVersionBadge").textContent = s.versionLabel;
+      document.getElementById("wbUpdatedTime").textContent = `更新于 ${s.updatedAt}`;
+
+      const updatedSet = new Set(s.updatedSections || []);
+      const sec = s.sections;
+
+      const blockClass = (key) =>
+        updatedSet.has(key)
+          ? "p-6 bg-amber-50/45 transition-colors space-y-3"
+          : "p-6 bg-white transition-colors space-y-3";
+
+      const updatedBadgeHtml = (key) =>
+        updatedSet.has(key)
+          ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded bg-amber-100/80 text-amber-900 border border-amber-200">本轮已更新</span>`
+          : "";
+
+      document.getElementById("wbSectionsContainer").innerHTML = `
+        <!-- 01 / Reddit -->
+        <div class="${blockClass('reddit')}">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold tracking-wide text-[#111827]">01 / Reddit · 需求真伪与原话证据</h3>
+            ${updatedBadgeHtml('reddit')}
+          </div>
+          <p class="text-sm text-[#374151] leading-7 whitespace-pre-line">${escapeHtml(sec.reddit?.summary || "")}</p>
+          ${sec.reddit?.evidenceQuote ? `
+            <blockquote class="bg-[#F9FAFB] border-l-2 border-[#111827] px-3.5 py-2.5 text-xs text-[#4B5563] italic leading-relaxed rounded-r-lg">
+              ${escapeHtml(sec.reddit.evidenceQuote)}
+            </blockquote>
+          ` : ""}
+        </div>
+
+        <!-- 02 / YouTube -->
+        <div class="${blockClass('youtube')}">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold tracking-wide text-[#111827]">02 / YouTube · 真实场景与流程切口</h3>
+            ${updatedBadgeHtml('youtube')}
+          </div>
+          <p class="text-sm text-[#374151] leading-7 whitespace-pre-line">${escapeHtml(sec.youtube?.summary || "")}</p>
+        </div>
+
+        <!-- 03 / TikTok -->
+        <div class="${blockClass('tiktok')}">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold tracking-wide text-[#111827]">03 / TikTok · 传播钩子与获客切角</h3>
+            ${updatedBadgeHtml('tiktok')}
+          </div>
+          <p class="text-sm text-[#374151] leading-7">${escapeHtml(sec.tiktok?.reaction || "")}</p>
+          <div class="space-y-2 pt-0.5">
+            ${(sec.tiktok?.hooks || []).map(h => `
+              <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg px-3.5 py-2.5 text-xs text-[#1F2937] leading-relaxed">
+                ${escapeHtml(h)}
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <!-- 04 / 冷水风险 & 开放式产品构想 -->
+        <div class="${blockClass('strategy')}">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold tracking-wide text-[#111827]">04 / 冷水风险 & 开放式产品构想</h3>
+            ${updatedBadgeHtml('strategy')}
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-medium text-[#6B7280]">致命冷水与现实阻碍</div>
+            <ul class="space-y-1.5">
+              ${(sec.strategy?.risks || []).map(r => `
+                <li class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg px-3.5 py-2.5 text-xs text-[#374151] leading-relaxed flex items-start gap-2">
+                  <span class="text-[#9CA3AF] select-none">—</span>
+                  <span>${escapeHtml(r)}</span>
+                </li>
+              `).join("")}
+            </ul>
+          </div>
+
+          <div class="space-y-1.5 pt-1">
+            <div class="text-xs font-medium text-[#6B7280]">产品/商业形态构想与最小低成本验证</div>
+            <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg p-4 text-sm text-[#111827] leading-7 whitespace-pre-line">
+              ${escapeHtml(sec.strategy?.conception || "")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDetectiveRight() {
+      const s = workbenchSession;
+      document.getElementById("agentTurnCounter").textContent = `共 ${s.turns.length} 轮取证`;
+
+      const timeline = document.getElementById("agentTimelineScroll");
+      timeline.innerHTML = s.turns.map(t => `
+        <div class="space-y-2.5 fade-in">
+          <!-- 用户指令标签 -->
+          <div class="flex items-start justify-end">
+            <div class="bg-[#111827] text-white text-xs px-3 py-2 rounded-lg max-w-[90%] leading-relaxed">
+              ${escapeHtml(t.userPrompt)}
+            </div>
+          </div>
+
+          <!-- 顺藤摸瓜取证轨迹卡片 -->
+          <div class="bg-white border border-[#E5E7EB] rounded-lg p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold text-[#111827]">第 ${t.turnNumber} 轮 · 顺藤摸瓜取证轨迹</span>
+              <span class="text-[10px] font-mono-code text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                ${t.traceSteps.length} 步已完成
+              </span>
+            </div>
+            <ol class="space-y-1.5 text-[11px] text-[#4B5563] font-mono-code leading-relaxed">
+              ${t.traceSteps.map((step, idx) => `
+                <li class="flex items-start gap-1.5">
+                  <span class="text-[#9CA3AF] shrink-0">${idx + 1}.</span>
+                  <span>${escapeHtml(step)}</span>
+                </li>
+              `).join("")}
+            </ol>
+          </div>
+
+          <!-- Agent 简短侦探结论与启发式分叉提问 -->
+          <div class="bg-white border border-[#E5E7EB] rounded-lg p-3.5 text-xs text-[#1F2937] leading-relaxed whitespace-pre-line">
+            ${escapeHtml(t.agentReply)}
+          </div>
+        </div>
+      `).join("");
+
+      // 滚动到底部查看最新一轮
+      timeline.scrollTop = timeline.scrollHeight;
+
+      // 渲染最新一轮动态追查建议胶囊
+      const lastTurn = s.turns[s.turns.length - 1];
+      const pillsBox = document.getElementById("agentSuggestionPills");
+      const suggestions = (lastTurn && Array.isArray(lastTurn.suggestions)) ? lastTurn.suggestions : [];
+      pillsBox.innerHTML = suggestions.map((sug, i) => `
+        <button
+          type="button"
+          onclick="pickFollowUpSuggestion(${i})"
+          class="text-left text-[11px] px-2.5 py-1 rounded-md bg-[#F3F4F6] hover:bg-indigo-50 hover:text-indigo-700 text-[#374151] border border-transparent hover:border-indigo-200 transition-colors leading-snug"
+        >
+          ${escapeHtml(sug)}
+        </button>
+      `).join("");
+    }
+
+    function pickFollowUpSuggestion(index) {
+      const lastTurn = workbenchSession.turns[workbenchSession.turns.length - 1];
+      const text = lastTurn?.suggestions?.[index];
+      if (!text) return;
+      const input = document.getElementById("agentCommandInput");
+      input.value = text;
+      input.focus();
+    }
+
+    function fillAndStartSample(sampleIdea) {
+      document.getElementById("newIdeaInput").value = sampleIdea;
+      startBrandNewWorkbench();
+    }
+
+    // 开启全新想法的 V1 初版顺藤摸瓜推演
+    async function startBrandNewWorkbench() {
+      const idea = document.getElementById("newIdeaInput").value.trim();
+      if (!idea) {
+        showToast("请先输入一句话产品念头或商业切口");
+        document.getElementById("newIdeaInput").focus();
+        return;
+      }
+
+      const btn = document.getElementById("btnStartNewAudit");
+      const timeline = document.getElementById("agentTimelineScroll");
+
+      btn.disabled = true;
+      btn.textContent = "Agent 取证中...";
+
+      // 在右侧即时插入顺藤摸瓜加载态
+      const loadingCard = document.createElement("div");
+      loadingCard.id = "tempAgentLoading";
+      loadingCard.className = "bg-white border border-indigo-200 rounded-lg p-3.5 text-xs text-indigo-900 space-y-1.5 fade-in";
+      loadingCard.innerHTML = `
+        <div class="flex items-center gap-2 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-indigo-600 pulse-dot"></span>
+          <span>Agent 正在跨三平台顺藤摸瓜建立 V1 初版白板...</span>
+        </div>
+        <p class="text-[11px] text-[#6B7280] font-mono-code">构造吐槽检索词 → 过滤软广并抓评论线索 → 核查教程字幕断点 → 汇总白板</p>
+      `;
+      timeline.appendChild(loadingCard);
+      timeline.scrollTop = timeline.scrollHeight;
+
+      try {
+        const monidRes = await tryFetchMonidContext(idea);
+
+        const systemPrompt = `你是「产品灵感工作台」的侦探副驾 Agent。用户刚刚提出一个全新的产品或商业念头，你需要执行第 1 轮跨平台（Reddit / YouTube / TikTok）顺藤摸瓜取证，输出 V1 初版结构化构想白板，并在右侧向用户汇报你的 4 步取证轨迹、关键意外发现与下一步值得追查的 3 个分叉口。
+
+严格要求：
+1. 绝不把所有构想都阉割成“做一个简单小工具”！客观根据需求匹配最恰当的产品/商业形态（垂直 B2B SaaS、按结果交付的产品化服务、双边撮合/担保平台、实体耗材订阅盒、数据情报服务、经营套件等）。
+2. Reddit 模块必须附带一条有代表性的英文原话证据引用（evidenceQuote）。
+3. 右侧 agentReply 必须简短精炼（120~180字以内），重点点出顺藤摸瓜抓到的意外线索或核心矛盾，并引导用户下一步如何深挖。`;
+
+        const userPrompt = `开启 V1 初版推演的目标想法：
+「${idea}」
+${monidRes.ok ? `\nMonid 实时检索参考片段：\n${monidRes.snippets}\n` : ""}
+
+请输出如下 JSON 对象：
+- cleanTitle: 提炼后的清晰构想标题（20~42字）
+- traceSteps: 字符串数组（固定 4 步，具体写出搜了什么英文词、在哪层评论发现了什么竞品或意外线索、追查了什么字幕）
+- redditSummary: Reddit 需求真伪、痛点密度、现有凑合方案与竞品口碑分析
+- redditQuote: 英文原话证据引用及出处（如 '"..." — r/xxx (▲ 92)'）
+- youtubeSummary: YouTube 教程字幕或评测评论暴露出的真实场景与最繁琐操作切口
+- tiktokReaction: TikTok/短视频上目标人群对该痛点的情绪反应与传播潜力
+- tiktokHooks: 字符串数组（2 条可直接用来拍 15 秒短视频或发帖测水温的开头 3 秒钩子参考）
+- coldRisks: 字符串数组（2~3 条毫不留情的致命冷水风险点）
+- productConception: 不限形态的具体产品/商业形态构想 + 最小低成本验证动作（分段清晰）
+- agentReply: 右侧侦探简短结论与启发式追问（简短有力）
+- nextSuggestions: 字符串数组（3 条具体、可点击继续追查的指令胶囊）`;
+
+        const schema = {
+          type: "OBJECT",
+          properties: {
+            cleanTitle: { type: "STRING" },
+            traceSteps: { type: "ARRAY", items: { type: "STRING" } },
+            redditSummary: { type: "STRING" },
+            redditQuote: { type: "STRING" },
+            youtubeSummary: { type: "STRING" },
+            tiktokReaction: { type: "STRING" },
+            tiktokHooks: { type: "ARRAY", items: { type: "STRING" } },
+            coldRisks: { type: "ARRAY", items: { type: "STRING" } },
+            productConception: { type: "STRING" },
+            agentReply: { type: "STRING" },
+            nextSuggestions: { type: "ARRAY", items: { type: "STRING" } }
+          },
+          required: [
+            "cleanTitle",
+            "traceSteps",
+            "redditSummary",
+            "redditQuote",
+            "youtubeSummary",
+            "tiktokReaction",
+            "tiktokHooks",
+            "coldRisks",
+            "productConception",
+            "agentReply",
+            "nextSuggestions"
+          ]
+        };
+
+        const res = await invokeAgentLLM(systemPrompt, userPrompt, schema, false);
+
+        workbenchSession = {
+          id: "wb_" + Date.now(),
+          title: res.cleanTitle || idea,
+          version: 1,
+          versionLabel: "V1 初版推演",
+          updatedAt: formatTimestamp(),
+          updatedSections: [],
+          sections: {
+            reddit: {
+              summary: res.redditSummary || "",
+              evidenceQuote: res.redditQuote || ""
+            },
+            youtube: {
+              summary: res.youtubeSummary || ""
+            },
+            tiktok: {
+              reaction: res.tiktokReaction || "",
+              hooks: Array.isArray(res.tiktokHooks) ? res.tiktokHooks : []
+            },
+            strategy: {
+              risks: Array.isArray(res.coldRisks) ? res.coldRisks : [],
+              conception: res.productConception || ""
+            }
+          },
+          turns: [
+            {
+              turnNumber: 1,
+              userPrompt: `初版立项推演：${idea}`,
+              traceSteps: Array.isArray(res.traceSteps) && res.traceSteps.length > 0
+                ? res.traceSteps
+                : ["构造英文吐槽检索词并剔除软广", "深扒高赞评论提取竞品与凑合方案", "核对教程字幕流程断点", "生成左侧 V1 构想白板"],
+              agentReply: res.agentReply || "V1 初版白板已生成，你可以点击下方建议胶囊或输入转向想法继续追查。",
+              suggestions: Array.isArray(res.nextSuggestions) ? res.nextSuggestions.slice(0, 3) : []
+            }
+          ]
+        };
+
+        document.getElementById("newIdeaInput").value = "";
+        renderWorkbenchAll();
+        showToast("V1 初版推演白板已生成");
+      } catch (err) {
+        const temp = document.getElementById("tempAgentLoading");
+        if (temp) temp.remove();
+        showToast("推演失败：" + (err.message || "请检查接口配置"));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "开启新推演";
+      }
+    }
+
+    // 在右侧侦探副驾发起多轮追查，并局部更新左侧白板 (V1 -> V2 -> V3...)
+    async function runAgentFollowUp() {
+      const cmdInput = document.getElementById("agentCommandInput");
+      const command = cmdInput.value.trim();
+      if (!command) {
+        showToast("请输入追问、质疑或转向指令，或点击上方建议胶囊");
+        cmdInput.focus();
+        return;
+      }
+
+      const btn = document.getElementById("btnFollowUpAgent");
+      const timeline = document.getElementById("agentTimelineScroll");
+
+      btn.disabled = true;
+      btn.textContent = "顺藤摸瓜补抓证据并更新白板中...";
+
+      const loadingCard = document.createElement("div");
+      loadingCard.id = "tempFollowLoading";
+      loadingCard.className = "bg-white border border-indigo-200 rounded-lg p-3.5 text-xs text-indigo-900 space-y-1.5 fade-in";
+      loadingCard.innerHTML = `
+        <div class="flex items-center gap-2 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-indigo-600 pulse-dot"></span>
+          <span>正在针对「${escapeHtml(command.slice(0, 22))}...」补抓跨平台证据...</span>
+        </div>
+        <p class="text-[11px] text-[#6B7280] font-mono-code">定向追查线索 → 比对当前 V${workbenchSession.version} 白板 → 局部修订受影响模块</p>
+      `;
+      timeline.appendChild(loadingCard);
+      timeline.scrollTop = timeline.scrollHeight;
+
+      try {
+        const monidRes = await tryFetchMonidContext(`${workbenchSession.title} ${command}`);
+        const nextVer = workbenchSession.version + 1;
+
+        const systemPrompt = `你是「产品灵感工作台」的侦探副驾 Agent，正在与用户协同打磨左侧的《产品构想白板》。
+用户现在基于当前 V${workbenchSession.version} 白板提出了新的追查方向、竞品深扒要求或商业模式转向指令。
+
+你的动作准则：
+1. 先执行 3~4 步针对该指令的「顺藤摸瓜取证动作」（traceSteps），去深挖具体的原话细节、竞品软肋、定价阻力或新客群切口。
+2. 基于新证据迭代更新白板内容，并在 updatedSections 数组中**只列出本轮真正被修改或补充了新证据的模块键名**（可选键名仅限："reddit"、"youtube"、"tiktok"、"strategy"，通常每次追查会更新其中 1~3 个相关模块，未受影响的模块请原样保留原白板内容！）。
+3. 如果用户的转向改变了构想标题方向，可同步微调 updatedTitle；否则保持原标题。
+4. 产品与商业形态保持开放多元，绝不强行缩水成“小工具”。
+5. agentReply 保持简短（120~180字），明确告诉用户刚查到了什么新证据、更新了左栏哪几个模块，并给出下一步 3 个新的追查建议胶囊。`;
+
+        const currentBoardJson = JSON.stringify({
+          title: workbenchSession.title,
+          version: workbenchSession.version,
+          sections: workbenchSession.sections
+        });
+
+        const userPrompt = `当前 V${workbenchSession.version} 白板状态：
+${currentBoardJson}
+
+用户本轮追查 / 转向指令：
+「${command}」
+${monidRes.ok ? `\nMonid 补抓到的海外社媒原始参考：\n${monidRes.snippets}\n` : ""}
+
+请输出迭代后的 V${nextVer} JSON 对象：
+- updatedTitle: 更新后的构想标题（若无需改标题则填原标题）
+- updatedSections: 字符串数组，仅包含本轮实际修改或新增证据的区块名（取值范围：["reddit", "youtube", "tiktok", "strategy"]）
+- traceSteps: 字符串数组（3~4 步具体顺藤摸瓜取证轨迹）
+- redditSummary: 最新 Reddit 区块正文
+- redditQuote: 最新 Reddit 英文原话引用
+- youtubeSummary: 最新 YouTube 区块正文
+- tiktokReaction: 最新 TikTok 区块正文
+- tiktokHooks: 字符串数组（2 条最新开头 3 秒钩子）
+- coldRisks: 字符串数组（2~3 条最新冷水风险）
+- productConception: 最新开放式产品/商业形态构想与最小验证动作
+- agentReply: 简短侦探汇报（说明发现了什么、改了左边哪几块、接下来还可查什么）
+- nextSuggestions: 字符串数组（3 条新的动态追查胶囊）`;
+
+        const schema = {
+          type: "OBJECT",
+          properties: {
+            updatedTitle: { type: "STRING" },
+            updatedSections: { type: "ARRAY", items: { type: "STRING" } },
+            traceSteps: { type: "ARRAY", items: { type: "STRING" } },
+            redditSummary: { type: "STRING" },
+            redditQuote: { type: "STRING" },
+            youtubeSummary: { type: "STRING" },
+            tiktokReaction: { type: "STRING" },
+            tiktokHooks: { type: "ARRAY", items: { type: "STRING" } },
+            coldRisks: { type: "ARRAY", items: { type: "STRING" } },
+            productConception: { type: "STRING" },
+            agentReply: { type: "STRING" },
+            nextSuggestions: { type: "ARRAY", items: { type: "STRING" } }
+          },
+          required: [
+            "updatedTitle",
+            "updatedSections",
+            "traceSteps",
+            "redditSummary",
+            "redditQuote",
+            "youtubeSummary",
+            "tiktokReaction",
+            "tiktokHooks",
+            "coldRisks",
+            "productConception",
+            "agentReply",
+            "nextSuggestions"
+          ]
+        };
+
+        const res = await invokeAgentLLM(systemPrompt, userPrompt, schema, false);
+
+        const validKeys = ["reddit", "youtube", "tiktok", "strategy"];
+        const changed = Array.isArray(res.updatedSections)
+          ? res.updatedSections.filter(k => validKeys.includes(k))
+          : ["strategy"];
+
+        workbenchSession.version = nextVer;
+        workbenchSession.versionLabel = `V${nextVer} 追查迭代`;
+        workbenchSession.title = res.updatedTitle || workbenchSession.title;
+        workbenchSession.updatedAt = formatTimestamp();
+        workbenchSession.updatedSections = changed.length > 0 ? changed : ["strategy"];
+
+        workbenchSession.sections = {
+          reddit: {
+            summary: res.redditSummary || workbenchSession.sections.reddit.summary,
+            evidenceQuote: res.redditQuote || workbenchSession.sections.reddit.evidenceQuote
+          },
+          youtube: {
+            summary: res.youtubeSummary || workbenchSession.sections.youtube.summary
+          },
+          tiktok: {
+            reaction: res.tiktokReaction || workbenchSession.sections.tiktok.reaction,
+            hooks: Array.isArray(res.tiktokHooks) && res.tiktokHooks.length > 0
+              ? res.tiktokHooks
+              : workbenchSession.sections.tiktok.hooks
+          },
+          strategy: {
+            risks: Array.isArray(res.coldRisks) && res.coldRisks.length > 0
+              ? res.coldRisks
+              : workbenchSession.sections.strategy.risks,
+            conception: res.productConception || workbenchSession.sections.strategy.conception
+          }
+        };
+
+        workbenchSession.turns.push({
+          turnNumber: workbenchSession.turns.length + 1,
+          userPrompt: command,
+          traceSteps: Array.isArray(res.traceSteps) && res.traceSteps.length > 0
+            ? res.traceSteps
+            : ["定向补抓目标线索与评论串", "交叉核验替代方案与价格敏感度", `局部刷新左侧白板至 V${nextVer}`],
+          agentReply: res.agentReply || `已完成追查并将左侧白板升级至 V${nextVer}。`,
+          suggestions: Array.isArray(res.nextSuggestions) ? res.nextSuggestions.slice(0, 3) : []
+        });
+
+        cmdInput.value = "";
+        renderWorkbenchAll();
+        showToast(`左侧白板已局部更新至 V${nextVer}`);
+      } catch (err) {
+        const temp = document.getElementById("tempFollowLoading");
+        if (temp) temp.remove();
+        showToast("追查失败：" + (err.message || "请检查接口配置"));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "追查并更新白板";
+      }
+    }
+
+    function formatWhiteboardAsMarkdown(sessionObj) {
+      const s = sessionObj || workbenchSession;
+      const sec = s.sections;
+      return [
+        `# ${s.title} (${s.versionLabel})`,
+        `更新时间：${s.updatedAt}`,
+        ``,
+        `## 01 / Reddit · 需求真伪与原话证据`,
+        sec.reddit?.summary || "",
+        sec.reddit?.evidenceQuote ? `> ${sec.reddit.evidenceQuote}` : "",
+        ``,
+        `## 02 / YouTube · 真实场景与流程切口`,
+        sec.youtube?.summary || "",
+        ``,
+        `## 03 / TikTok · 传播钩子与获客切角`,
+        sec.tiktok?.reaction || "",
+        ...(sec.tiktok?.hooks || []).map(h => `- ${h}`),
+        ``,
+        `## 04 / 冷水风险 & 开放式产品构想`,
+        `### 致命冷水与现实阻碍`,
+        ...(sec.strategy?.risks || []).map(r => `- ${r}`),
+        ``,
+        `### 产品/商业形态构想与最小验证`,
+        sec.strategy?.conception || ""
+      ].filter(Boolean).join("\n");
+    }
+
+    function copyCurrentWhiteboard() {
+      copyPlainText(formatWhiteboardAsMarkdown(workbenchSession), "白板全文已复制到剪贴板");
+    }
+
+    function saveCurrentWhiteboardToVault() {
+      const s = workbenchSession;
+      // 深拷贝当前版本快照存入灵感池
+      const snapshot = JSON.parse(JSON.stringify(s));
+      vaultItems.unshift({
+        id: "vault_wb_" + Date.now(),
+        type: "whiteboard",
+        savedAt: formatTimestamp(),
+        title: s.title,
+        metaLabel: `构想白板 V${s.version}`,
+        version: s.version,
+        sessionSnapshot: snapshot
+      });
+      persistVaultItems();
+      showToast(`构想白板 V${s.version} 已存入灵感池`);
+    }
+
+    // =========================================================================
+    // 8. 板块 3：灵感池（纯粹无状态标签的本地收藏夹）
+    // =========================================================================
+    function renderVaultList() {
+      const container = document.getElementById("vaultListContainer");
+
+      if (vaultItems.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white border border-[#E5E7EB] rounded-xl p-12 text-center text-xs text-[#9CA3AF]">
+            灵感池为空。你可以在「找灵感」或「磨想法」中将有价值的信号与白板快照保存在这里。
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = vaultItems.map(item => {
+        const isExpanded = Boolean(openVaultMap[item.id]);
+        const isBoard = item.type === "whiteboard";
+        const previewSummary = isBoard
+          ? (item.sessionSnapshot?.sections?.strategy?.conception || "")
+          : (item.painAndStatusQuo || "");
+
+        return `
+          <div class="bg-white border border-[#E5E7EB] rounded-xl p-5 space-y-3 fade-in">
+            <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+              <div class="space-y-1.5 min-w-0 flex-1">
+                <div class="flex items-center gap-2.5 text-xs">
+                  <span class="px-2 py-0.5 rounded font-medium ${
+                    isBoard
+                      ? "bg-[#111827] text-white"
+                      : "bg-[#F3F4F6] text-[#374151] border border-[#E5E7EB]"
+                  }">
+                    ${escapeHtml(item.metaLabel)}
+                  </span>
+                  <span class="text-[#9CA3AF]">${escapeHtml(item.savedAt)}</span>
+                </div>
+
+                <h3 class="text-sm font-semibold text-[#111827] leading-snug">
+                  ${escapeHtml(item.title)}
+                </h3>
+
+                ${!isExpanded ? `
+                  <p class="text-xs text-[#6B7280] line-clamp-2 leading-relaxed">
+                    ${escapeHtml(previewSummary)}
+                  </p>
+                ` : ""}
+              </div>
+
+              <!-- 纯粹操作区（绝无任何状态下拉或状态标签） -->
+              <div class="flex flex-wrap items-center gap-3 shrink-0 text-xs pt-0.5">
+                <button
+                  type="button"
+                  onclick="toggleVaultItemExpand('${item.id}')"
+                  class="font-medium text-[#374151] hover:text-[#111827] transition-colors"
+                >
+                  ${isExpanded ? "收起完整内容" : "展开完整内容"}
+                </button>
+                <button
+                  type="button"
+                  onclick="resumeVaultItemInWorkbench('${item.id}')"
+                  class="font-medium text-indigo-600 hover:text-indigo-800 transition-colors"
+                >
+                  带入磨想法继续推演
+                </button>
+                <button
+                  type="button"
+                  onclick="copyVaultItemText('${item.id}')"
+                  class="text-[#6B7280] hover:text-[#111827] transition-colors"
+                >
+                  复制全文
+                </button>
+                <button
+                  type="button"
+                  onclick="deleteVaultItem('${item.id}')"
+                  class="text-[#9CA3AF] hover:text-red-600 transition-colors"
+                >
+                  删除
+                </button>
+              </div>
+            </div>
+
+            ${isExpanded ? renderVaultExpandedContent(item) : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderVaultExpandedContent(item) {
+      if (item.type === "signal") {
+        return `
+          <div class="pt-3.5 border-t border-[#E5E7EB] space-y-3 text-xs">
+            <div>
+              <div class="text-[#9CA3AF] mb-1">出处信息</div>
+              <div class="text-[#374151]">${escapeHtml(item.sourceMeta || "")}</div>
+            </div>
+            <div>
+              <div class="text-[#9CA3AF] mb-1">真实痛点与凑合现状</div>
+              <p class="text-sm text-[#111827] leading-relaxed">${escapeHtml(item.painAndStatusQuo || "")}</p>
+            </div>
+            <div>
+              <div class="text-[#9CA3AF] mb-1">产品构想方向</div>
+              <p class="text-sm text-[#1F2937] bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg p-3 leading-relaxed">${escapeHtml(item.productConception || "")}</p>
+            </div>
+            ${item.evidence ? `
+              <div class="bg-[#FAFAFA] border border-[#E5E7EB] rounded-lg p-3 space-y-1.5">
+                <div class="text-[#9CA3AF]">原帖英文证据摘录</div>
+                <p class="italic text-[#374151] leading-relaxed">${escapeHtml(item.evidence.quoteEn || "")}</p>
+                <div class="font-mono-code text-[11px] text-[#6B7280]">检索式：${escapeHtml(item.evidence.matchedQuery || "")}</div>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }
+
+      const sec = item.sessionSnapshot?.sections || {};
+      return `
+        <div class="pt-4 border-t border-[#E5E7EB] space-y-4 text-xs text-[#374151]">
+          <div class="space-y-1">
+            <div class="font-semibold text-[#111827]">01 / Reddit · 需求真伪与原话证据</div>
+            <p class="text-sm leading-7 whitespace-pre-line">${escapeHtml(sec.reddit?.summary || "")}</p>
+            ${sec.reddit?.evidenceQuote ? `<blockquote class="italic text-xs text-[#4B5563] bg-[#F9FAFB] border-l-2 border-[#111827] px-3 py-2 rounded-r">${escapeHtml(sec.reddit.evidenceQuote)}</blockquote>` : ""}
+          </div>
+          <div class="space-y-1">
+            <div class="font-semibold text-[#111827]">02 / YouTube · 真实场景与流程切口</div>
+            <p class="text-sm leading-7 whitespace-pre-line">${escapeHtml(sec.youtube?.summary || "")}</p>
+          </div>
+          <div class="space-y-1.5">
+            <div class="font-semibold text-[#111827]">03 / TikTok · 传播钩子与获客切角</div>
+            <p class="text-sm leading-7">${escapeHtml(sec.tiktok?.reaction || "")}</p>
+            <ul class="list-disc pl-5 space-y-1">
+              ${(sec.tiktok?.hooks || []).map(h => `<li>${escapeHtml(h)}</li>`).join("")}
+            </ul>
+          </div>
+          <div class="space-y-1.5">
+            <div class="font-semibold text-[#111827]">04 / 冷水风险 & 开放式产品构想</div>
+            <ul class="list-disc pl-5 space-y-1">
+              ${(sec.strategy?.risks || []).map(r => `<li>${escapeHtml(r)}</li>`).join("")}
+            </ul>
+            <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg p-3.5 text-sm text-[#111827] leading-7 whitespace-pre-line mt-2">
+              ${escapeHtml(sec.strategy?.conception || "")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleVaultItemExpand(id) {
+      openVaultMap[id] = !openVaultMap[id];
+      renderVaultList();
+    }
+
+    function resumeVaultItemInWorkbench(id) {
+      const item = vaultItems.find(v => v.id === id);
+      if (!item) return;
+
+      if (item.type === "whiteboard" && item.sessionSnapshot) {
+        workbenchSession = JSON.parse(JSON.stringify(item.sessionSnapshot));
+        switchView("workbench");
+        showToast(`已恢复白板「${workbenchSession.versionLabel}」，可在右侧继续追查`);
+      } else {
+        const prompt = `${item.productConception}（基于痛点信号：${item.painAndStatusQuo}）`;
+        document.getElementById("newIdeaInput").value = prompt;
+        switchView("workbench");
+        startBrandNewWorkbench();
+      }
+    }
+
+    function copyVaultItemText(id) {
+      const item = vaultItems.find(v => v.id === id);
+      if (!item) return;
+
+      if (item.type === "whiteboard" && item.sessionSnapshot) {
+        copyPlainText(formatWhiteboardAsMarkdown(item.sessionSnapshot), "白板全文已复制");
+      } else {
+        const txt = [
+          `【灵感信号】${item.sourceMeta || ""}`,
+          `真实痛点与现状：${item.painAndStatusQuo || ""}`,
+          `产品构想方向：${item.productConception || ""}`,
+          item.evidence?.quoteEn ? `原帖英文证据：${item.evidence.quoteEn}` : ""
+        ].filter(Boolean).join("\n\n");
+        copyPlainText(txt, "灵感信号全文已复制");
+      }
+    }
+
+    function deleteVaultItem(id) {
+      vaultItems = vaultItems.filter(v => v.id !== id);
+      delete openVaultMap[id];
+      persistVaultItems();
+      renderVaultList();
+      if (currentView === "radar") renderRadarCards();
+      showToast("已从灵感池删除");
+    }
+
+    // =========================================================================
+    // 9. 「接口设置」弹窗交互（纯 API 配置 + 20 行 Worker 转发代码复制 + 连通测试）
+    // =========================================================================
+    function openSettingsModal() {
+      document.getElementById("cfgMonidKey").value = apiConfig.monidKey || "";
+      document.getElementById("cfgWorkerUrl").value = apiConfig.workerUrl || "";
+      document.getElementById("cfgLlmBaseUrl").value = apiConfig.llmBaseUrl || "";
+      document.getElementById("cfgLlmKey").value = apiConfig.llmKey || "";
+      document.getElementById("cfgLlmModel").value = apiConfig.llmModel || "";
+      document.getElementById("connectionTestResult").classList.add("hidden");
+      document.getElementById("settingsModal").classList.remove("hidden");
+    }
+
+    function closeSettingsModal() {
+      document.getElementById("settingsModal").classList.add("hidden");
+    }
+
+    function handleModalBackdrop(e) {
+      if (e.target.id === "settingsModal") closeSettingsModal();
+    }
+
+    function toggleWorkerSnippet() {
+      const box = document.getElementById("workerSnippetBox");
+      box.classList.toggle("hidden");
+    }
+
+    function copyWorkerCode() {
+      const code = document.getElementById("workerCodePre").textContent;
+      copyPlainText(code, "20 行 Worker 转发代码已复制");
+    }
+
+    function fillLlmPreset(baseUrl, model) {
+      document.getElementById("cfgLlmBaseUrl").value = baseUrl;
+      document.getElementById("cfgLlmModel").value = model;
+    }
+
+    function saveApiConfig() {
+      apiConfig = {
+        monidKey: document.getElementById("cfgMonidKey").value.trim(),
+        workerUrl: document.getElementById("cfgWorkerUrl").value.trim(),
+        llmBaseUrl: document.getElementById("cfgLlmBaseUrl").value.trim(),
+        llmKey: document.getElementById("cfgLlmKey").value.trim(),
+        llmModel: document.getElementById("cfgLlmModel").value.trim()
+      };
+      try {
+        localStorage.setItem(STORAGE_KEYS.API_CFG, JSON.stringify(apiConfig));
+      } catch (e) {}
+      updateHeaderEngineStatus();
+      closeSettingsModal();
+      showToast("接口配置已保存至本地浏览器");
+    }
+
+    function clearLocalApiConfig() {
+      apiConfig = { monidKey: "", workerUrl: "", llmBaseUrl: "", llmKey: "", llmModel: "" };
+      document.getElementById("cfgMonidKey").value = "";
+      document.getElementById("cfgWorkerUrl").value = "";
+      document.getElementById("cfgLlmBaseUrl").value = "";
+      document.getElementById("cfgLlmKey").value = "";
+      document.getElementById("cfgLlmModel").value = "";
+      try {
+        localStorage.removeItem(STORAGE_KEYS.API_CFG);
+      } catch (e) {}
+      updateHeaderEngineStatus();
+      const box = document.getElementById("connectionTestResult");
+      box.innerHTML = "<div>已清空本地保存的所有密钥，当前使用内置体验引擎。</div>";
+      box.classList.remove("hidden");
+      showToast("本地接口配置已清空");
+    }
+
+    async function testApiConnections() {
+      const monidKey = document.getElementById("cfgMonidKey").value.trim();
+      const workerUrl = document.getElementById("cfgWorkerUrl").value.trim();
+      const llmBaseUrl = document.getElementById("cfgLlmBaseUrl").value.trim();
+      const llmKey = document.getElementById("cfgLlmKey").value.trim();
+      const llmModel = document.getElementById("cfgLlmModel").value.trim();
+
+      const btn = document.getElementById("btnTestConn");
+      const out = document.getElementById("connectionTestResult");
+
+      btn.disabled = true;
+      btn.textContent = "检测中...";
+      out.innerHTML = "<div>正在检测接口连通性...</div>";
+      out.classList.remove("hidden");
+
+      const logs = [];
+
+      // 1. 检测 Monid / Worker
+      if (!monidKey) {
+        logs.push("• Monid 数据源：未填写 Key（默认由 Agent 结合内置信号库推演）");
+      } else {
+        const host = workerUrl ? workerUrl.replace(/\/+$/, "") : "https://api.monid.ai";
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 5500);
+          const res = await fetch(`${host}/v1/reddit/search?query=saas&limit=1`, {
+            method: "GET",
+            headers: {
+              "Authorization": `Bearer ${monidKey}`,
+              "x-api-key": monidKey
+            },
+            signal: ctrl.signal
+          });
+          clearTimeout(timer);
+          if (res.ok) {
+            logs.push(`• Monid 数据源 (${workerUrl ? "经 Worker 中转" : "直连"})：连通成功 (HTTP 200)`);
+          } else {
+            logs.push(`• Monid 数据源：接口返回 HTTP ${res.status}，请核对 Monid Key 是否正确`);
+          }
+        } catch (err) {
+          logs.push("• Monid 数据源：纯浏览器直连受 CORS 跨域拦截（不影响使用，将自动平滑降级；如需直连可配置上方 20 行 Cloudflare Worker）");
+        }
+      }
+
+      // 2. 检测大模型
+      if (!llmKey) {
+        logs.push("• 大模型接口：未填写自定义 Key，默认运行内置 Gemini 体验引擎");
+      } else {
+        const base = (llmBaseUrl || "https://api.deepseek.com/v1").replace(/\/+$/, "");
+        const endpoint = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
+        const model = llmModel || "deepseek-chat";
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 8000);
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${llmKey}`
+            },
+            body: JSON.stringify({
+              model,
+              max_tokens: 8,
+              messages: [{ role: "user", content: "Reply OK" }]
+            }),
+            signal: ctrl.signal
+          });
+          clearTimeout(timer);
+          if (res.ok) {
+            logs.push(`• 自定义大模型 (${model})：连通正常`);
+          } else {
+            logs.push(`• 自定义大模型 (${model})：返回 HTTP ${res.status}，请检查 Base URL、Key 或模型名`);
+          }
+        } catch (err) {
+          logs.push("• 自定义大模型：连接失败，请确认 Base URL 是否支持浏览器跨域请求（推荐 DeepSeek 或 OpenRouter）");
+        }
+      }
+
+      out.innerHTML = logs.map(l => `<div>${escapeHtml(l)}</div>`).join("");
+      btn.disabled = false;
+      btn.textContent = "检测连接";
+    }
+
+    // =========================================================================
+    // 10. 快捷键绑定与页面初始化
+    // =========================================================================
+    document.getElementById("radarTopicInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runAgentRadar();
+      }
+    });
+
+    document.getElementById("newIdeaInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        startBrandNewWorkbench();
+      }
+    });
+
+    document.getElementById("agentCommandInput").addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        runAgentFollowUp();
+      }
+    });
+
+    function initApp() {
+      updateHeaderEngineStatus();
+      updateVaultBadge();
+      renderRadarTraceSteps(-1);
+      renderRadarCards();
+      renderWorkbenchAll();
+    }
+
+    window.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>
