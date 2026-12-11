@@ -11,6 +11,16 @@ const LENS_LABELS = {
   bounty: "伸手求推荐",
 };
 const KIND_LABELS = { signal: "信号卡", idea: "想法档案", legacy: "历史收藏" };
+const CATEGORY_LABELS = {
+  competitor: "竞品优劣对比",
+  pricing: "付费门槛核查",
+  format: "新商业形态探索",
+  other: "其他",
+};
+const EMPTY_TEXT = {
+  counter: "当前样本暂未见反例。",
+  default: "本轮样本暂未支撑该判断。",
+};
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({
@@ -86,18 +96,34 @@ function evidenceHtml(id, map) {
   </div>`;
 }
 
-function chipsHtml(refs) {
-  return (refs || []).map((id) => `<button class="chip" data-ref="${esc(id)}">原话 ${esc(shortId(id))}</button>`).join("");
+function chipsHtml(refs, fresh) {
+  return (refs || []).map((id) => {
+    const isNew = fresh && fresh.has(id);
+    return `<button class="chip${isNew ? " fresh" : ""}" data-ref="${esc(id)}">${isNew ? "本轮新" : "原话"} ${esc(shortId(id))}</button>`;
+  }).join("");
 }
 
 function refsPanel(refs, map) {
   return `<div class="refs hidden">${(refs || []).map((id) => evidenceHtml(id, map)).join("")}</div>`;
 }
 
-function findingHtml(item, map) {
+/* 样本厚度：几个独立来源在支撑这条判断。孤证单独标色，避免把单条吐槽读成普遍规律。 */
+function supportHtml(item) {
+  const s = item.support;
+  if (!s || !s.label) return "";
+  const weak = (s.sources || 0) < 2;
+  return `<span class="support${weak ? " weak" : ""}" title="引用 ${s.refs || 0} 条证据，来自 ${s.sources || 0} 个独立来源">${esc(s.label)}</span>`;
+}
+
+function findingHtml(item, map, fresh) {
+  const extra = [
+    item.falsify ? `<div class="extra"><b>证伪条件：</b>${esc(item.falsify)}</div>` : "",
+    item.next_step ? `<div class="extra"><b>最小验证：</b>${esc(item.next_step)}</div>` : "",
+  ].join("");
   return `<div class="finding">
     <div class="text">${esc(item.text)}</div>
-    <div class="chips">${chipsHtml(item.refs)}</div>
+    ${extra}
+    <div class="chips">${supportHtml(item)}${chipsHtml(item.refs, fresh)}</div>
     ${refsPanel(item.refs, map)}
   </div>`;
 }
@@ -106,7 +132,7 @@ function cardHtml(card, map) {
   return `<div class="card">
     <div>${esc(card.text)}</div>
     ${card.pitch ? `<div class="pitch"><b>切入假设：</b>${esc(card.pitch)}</div>` : ""}
-    <div class="chips" style="margin-top:10px">${chipsHtml(card.refs)}</div>
+    <div class="chips" style="margin-top:10px">${supportHtml(card)}${chipsHtml(card.refs)}</div>
     ${refsPanel(card.refs, map)}
   </div>`;
 }
@@ -159,6 +185,22 @@ function renderBoard() {
   const versions = data.versions || [];
   const current = versions.find((v) => v.v === state.version) || versions[versions.length - 1];
   state.version = current ? current.v : null;
+  const sections = (state.status && state.status.sections) || {};
+  if (!current) {
+    $("boardGrid").innerHTML = "";
+    $("leads").innerHTML = "";
+    $("topics").innerHTML = "";
+    return;
+  }
+  const fresh = new Set(current.fresh || []);
+  const changed = new Set(current.changed || []);
+
+  const revision = current.v === 1
+    ? "首轮建档"
+    : changed.size
+      ? "本轮修订：" + [...changed].map((k) => sections[k] || k).join("、")
+      : "本轮各格判断未变";
+  const freshNote = fresh.size ? `本轮新增证据 ${fresh.size} 条` : "未新增证据";
 
   head.innerHTML = `
     <span class="title">${esc(rec.title)}</span>
@@ -169,34 +211,44 @@ function renderBoard() {
     <button class="ghost" id="btnReanalyze">只用已有证据重算</button>
     <button class="ghost" id="btnFlag">${rec.saved ? "取消收藏" : "收藏"}</button>
     <button class="ghost" id="btnExport">导出 Markdown</button>
-    <button class="ghost" id="btnDelete">删除</button>`;
+    <button class="ghost" id="btnDelete">删除</button>
+    <div class="revision">${esc(revision)} · ${esc(freshNote)}</div>`;
 
-  const sections = (state.status && state.status.sections) || {};
   $("boardGrid").innerHTML = Object.keys(sections).map((key) => {
     const items = (current.sections || {})[key] || [];
-    return `<div class="cell">
-      <h4>${esc(sections[key])}</h4>
-      ${items.length ? items.map((f) => findingHtml(f)).join("") : `<div class="empty">本轮样本暂未支撑该判断。</div>`}
+    const empty = EMPTY_TEXT[key] || EMPTY_TEXT.default;
+    return `<div class="cell${changed.has(key) ? " changed" : ""}">
+      <h4>${esc(sections[key])}${changed.has(key) ? `<span class="tag">本轮修订</span>` : ""}</h4>
+      ${items.length ? items.map((f) => findingHtml(f, null, fresh)).join("") : `<div class="empty">${esc(empty)}</div>`}
     </div>`;
   }).join("");
 
   const leads = current.leads || [];
   $("leads").innerHTML = leads.length
     ? `<span class="label">待深挖线索：</span>` + leads.map((l) =>
-        `<button class="lead" data-q="${esc(l.text)}">${esc(l.text)}</button>`).join("")
+        `<button class="lead" data-q="${esc(l.text)}" title="${esc((l.support && l.support.label) || "")}">${esc(l.text)}</button>`).join("")
     : "";
 
   const topics = data.topics || [];
-  $("topics").innerHTML = topics.map((t) => `
-    <details class="topic">
-      <summary>深挖专题卡 · ${esc(t.question)}</summary>
+  $("topics").innerHTML = topics.map((t) => {
+    const scope = t.scope || {};
+    const budget = (scope.budget || []).reduce((a, b) => a + b, 0);
+    const meta = [fmtTime(t.created), `新增证据 ${(t.evidence || []).length} 条`];
+    if (scope.calls != null) meta.push(`调用 ${scope.calls}${budget ? " / " + budget : ""} 次`);
+    if (scope.dropped) meta.push(`剔除软广 ${scope.dropped} 条`);
+    if (scope.stop) meta.push(scope.stop);
+    return `<details class="topic">
+      <summary><span class="tag">${esc(CATEGORY_LABELS[t.category] || CATEGORY_LABELS.other)}</span>深挖专题卡 · ${esc(t.question)}</summary>
       <div class="body">
-        <div class="meta">${esc(fmtTime(t.created))} · 新增证据 ${t.evidence.length} 条 · 检索词 ${(t.queries || []).map(esc).join(" / ")}</div>
+        <div class="meta">${esc(meta.filter(Boolean).join(" · "))}</div>
+        ${(t.queries || []).length ? `<div class="meta">实际检索词：${t.queries.map(esc).join(" / ")}</div>` : ""}
         ${(t.summary || []).length
           ? t.summary.map((f) => findingHtml(f)).join("")
           : `<div class="empty">本轮未形成可追溯的小结。</div>`}
+        ${(t.gaps || []).length ? `<div class="gaps"><b>仍缺资料：</b>${t.gaps.map(esc).join("；")}</div>` : ""}
       </div>
-    </details>`).join("");
+    </details>`;
+  }).join("");
 }
 
 /* ---------- 灵感池 ---------- */
@@ -277,37 +329,55 @@ function saveBlob(blob, name) {
   URL.revokeObjectURL(url);
 }
 
+function quoteLines(refs, indent) {
+  return (refs || []).flatMap((id) => {
+    const e = state.evidence[id];
+    return e
+      ? [`${indent}> ${e.quote}`, `${indent}> — ${e.platform} ${e.url || "来源待核对"}`]
+      : [`${indent}> 证据 ${id}`];
+  });
+}
+
+function supportNote(item) {
+  return item.support && item.support.label ? `（${item.support.label}）` : "";
+}
+
 function toMarkdown(rec) {
   const d = rec.data;
   const lines = [`# ${rec.title}`, ""];
   if (rec.kind === "signal") {
     lines.push(`- 话题：${d.topic}`, `- 检索词：${(d.queries || []).join(" / ")}`, "");
     (d.cards || []).forEach((c, i) => {
-      lines.push(`## 信号 ${i + 1}`, "", c.text, "");
+      lines.push(`## 信号 ${i + 1}`, "", c.text + supportNote(c), "");
       if (c.pitch) lines.push(`**切入假设：**${c.pitch}`, "");
-      lines.push(...c.refs.map((id) => {
-        const e = state.evidence[id];
-        return e ? `> ${e.quote}\n> — ${e.platform} ${e.url || "来源待核对"}` : `> 证据 ${id}`;
-      }), "");
+      lines.push(...quoteLines(c.refs, ""), "");
     });
   } else if (rec.kind === "idea") {
     const sections = (state.status && state.status.sections) || {};
     (d.versions || []).forEach((v) => {
-      lines.push(`## v${v.v} · ${v.note || ""}（${fmtTime(v.created)}）`, "");
+      const changed = (v.changed || []).map((k) => sections[k] || k);
+      const revision = v.v === 1 ? "首轮建档" : changed.length ? `本轮修订：${changed.join("、")}` : "本轮各格判断未变";
+      lines.push(`## v${v.v} · ${v.note || ""}（${fmtTime(v.created)}）`, "", `- ${revision} · 本轮新增证据 ${(v.fresh || []).length} 条`, "");
       Object.keys(sections).forEach((key) => {
         lines.push(`### ${sections[key]}`, "");
         ((v.sections || {})[key] || []).forEach((f) => {
-          lines.push(`- ${f.text}`);
-          f.refs.forEach((id) => {
-            const e = state.evidence[id];
-            if (e) lines.push(`  > ${e.quote}`, `  > — ${e.platform} ${e.url || "来源待核对"}`);
-          });
+          lines.push(`- ${f.text}${supportNote(f)}`);
+          if (f.falsify) lines.push(`  - 证伪条件：${f.falsify}`);
+          if (f.next_step) lines.push(`  - 最小验证：${f.next_step}`);
+          lines.push(...quoteLines(f.refs, "  "));
         });
         lines.push("");
       });
     });
     (d.topics || []).forEach((t) => {
-      lines.push(`## 深挖：${t.question}`, "", ...(t.summary || []).map((f) => `- ${f.text}`), "");
+      const scope = t.scope || {};
+      lines.push(`## 深挖：${t.question}`, "",
+        `- 归档：${CATEGORY_LABELS[t.category] || CATEGORY_LABELS.other}`,
+        `- 已查范围：${(t.queries || []).join(" / ") || "无"}${scope.calls != null ? ` · 调用 ${scope.calls} 次` : ""}${scope.stop ? ` · ${scope.stop}` : ""}`,
+        "");
+      (t.summary || []).forEach((f) => lines.push(`- ${f.text}${supportNote(f)}`, ...quoteLines(f.refs, "  ")));
+      if ((t.gaps || []).length) lines.push("", `**仍缺资料：**${t.gaps.join("；")}`);
+      lines.push("");
     });
   } else {
     lines.push(d.text || "");
@@ -443,6 +513,7 @@ $("ideaGo").addEventListener("click", (event) => busy(event.target, "建档中�
 
 $("followGo").addEventListener("click", (event) => busy(event.target, "深挖中…", async () => {
   if (!state.record || state.record.kind !== "idea") { toast("请先打开或生成一个想法档案。", true); return; }
+  const before = (state.record.data.versions || []).length;
   const official = $("officialUrl").value.trim()
     ? { url: $("officialUrl").value.trim(), title: $("officialTitle").value.trim(), quote: $("officialQuote").value.trim() }
     : null;
@@ -453,7 +524,10 @@ $("followGo").addEventListener("click", (event) => busy(event.target, "深挖中
   $("followQ").value = "";
   showRecord(data.record, data.evidence);
   await refresh();
-  toast("已生成深挖专题卡并修订主白板。");
+  const after = (data.record.data.versions || []).length;
+  toast(after > before
+    ? `已生成深挖专题卡，主白板升至 v${after}。`
+    : "本轮没有新增独立材料，已记录已查范围，主白板未改动。");
 }));
 
 $("btnSettings").addEventListener("click", () => $("settings").classList.remove("hidden"));

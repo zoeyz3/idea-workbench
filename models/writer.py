@@ -7,6 +7,7 @@ HOSTS = {"deepseek":"https://api.deepseek.com","openai":"https://api.openai.com"
 MODEL = CONFIG["model"]
 PROMPT = (ROOT / "prompts/board.txt").read_text()
 SIGNAL_PROMPT = (ROOT / "prompts/radar.txt").read_text()
+CATEGORIES = ("competitor","pricing","format","other")
 
 def call(system, content, limit):
     token = key("model")
@@ -32,14 +33,20 @@ def query(topic):
         raise Problem("未生成有效英文检索词。可以直接填写英文检索词再搜索。")
     return phrase.strip()[:160]
 
-def findings(rows, allowed, cap):
+def findings(rows, allowed, cap, extra=()):
+    """只保留引用了真实证据编号的判断；extra 里的可选文字字段一并保留。"""
     output = []
     for row in rows if isinstance(rows,list) else []:
         if not isinstance(row,dict) or not isinstance(row.get("text"),str) or not isinstance(row.get("refs"),list):
             continue
         refs = list(dict.fromkeys(i for i in row["refs"] if isinstance(i,str) and i in allowed))
         if refs and row["text"].strip():
-            output.append({"text":row["text"].strip()[:1000],"refs":refs})
+            item = {"text":row["text"].strip()[:1000],"refs":refs}
+            for name in extra:
+                value = row.get(name)
+                if isinstance(value,str) and value.strip():
+                    item[name] = value.strip()[:300]
+            output.append(item)
     return output[:cap]
 
 def analyze(title, question, items, fresh):
@@ -50,11 +57,16 @@ def analyze(title, question, items, fresh):
     sections = result.get("sections")
     if not isinstance(sections,dict):
         raise Problem("模型未返回四格白板。")
-    board = {k:findings(sections.get(k),allowed,2) for k in SECTIONS}
+    board = {k:findings(sections.get(k),allowed,2,("falsify","next_step") if k=="hypotheses" else ()) for k in SECTIONS}
     if not any(board.values()):
         raise Problem("模型未给出可追溯的判断。已保留材料，可补录资料后重算。")
+    category = result.get("category")
+    gaps = [g.strip()[:200] for g in result.get("gaps") if isinstance(g,str) and g.strip()] \
+        if isinstance(result.get("gaps"),list) else []
     return {"sections":board,"leads":findings(result.get("leads"),allowed,4),
-            "topic":findings(result.get("topic"),allowed,4),"model":MODEL["name"],"template":digest(PROMPT)}
+            "topic":findings(result.get("topic"),allowed,4),
+            "category":category if category in CATEGORIES else "other",
+            "gaps":gaps[:3],"model":MODEL["name"],"template":digest(PROMPT)}
 
 def signals(topic, items, cap=6):
     sample = list(items.values())[-CONFIG["evidence_per_analysis"]:]
