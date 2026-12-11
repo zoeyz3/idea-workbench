@@ -95,7 +95,7 @@ def status():
         except Problem:
             keys[name] = False
     return {"keys": keys, "sections": SECTIONS, "lenses": CONFIG["lenses"], "model": CONFIG["model"],
-            "records": db.listing(), "runs": db.runs()[:12]}
+            "channels": list(flow.CHANNELS), "records": db.listing(), "runs": db.runs()[:12]}
 
 
 @app.get("/api/status")

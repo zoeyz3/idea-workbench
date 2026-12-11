@@ -80,8 +80,9 @@ function evidenceHtml(id, map) {
   if (!e) {
     return `<div class="ref"><div class="meta">证据 ${esc(shortId(id))} 已不在本机证据库中。</div></div>`;
   }
+  const isVideo = e.platform === "youtube" || e.platform === "tiktok";
   const link = e.url && e.url.startsWith("http")
-    ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">打开原出处</a>`
+    ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${isVideo ? "打开原视频" : "打开原出处"}</a>`
     : `<span>来源待核对</span>`;
   const published = fmtTime(e.published);
   return `<div class="ref">
@@ -94,6 +95,19 @@ function evidenceHtml(id, map) {
       ${link}
     </div>
   </div>`;
+}
+
+/* 本轮覆盖了哪些渠道、哪些被跳过及原因——查不到就如实说，不含糊。 */
+function coverageText(coverage) {
+  const c = coverage || {};
+  const searched = c.searched || [];
+  const skipped = c.skipped || [];
+  const parts = [];
+  if (searched.length) parts.push("覆盖渠道：" + searched.join("、"));
+  if (skipped.length) {
+    parts.push("跳过：" + skipped.map((s) => `${s.channel}${s.action ? " " + s.action : ""}（${s.reason}）`).join("；"));
+  }
+  return parts.join(" · ");
 }
 
 function chipsHtml(refs, fresh) {
@@ -156,7 +170,10 @@ function renderRadar(record, evidence) {
   const queries = (data.queries || []).length
     ? "实际提交的英文检索词：" + data.queries.map((q) => `<code>${esc(q)}</code>`).join(" ")
     : "";
-  $("radarQueries").innerHTML = queries + (meta.length ? `<div>本轮：${esc(meta.join(" · "))}</div>` : "");
+  const coverage = coverageText(data.coverage);
+  $("radarQueries").innerHTML = queries
+    + (coverage ? `<div>${esc(coverage)}</div>` : "")
+    + (meta.length ? `<div>本轮：${esc(meta.join(" · "))}</div>` : "");
 
   const notice = data.raw_only
     ? `<div class="notice">本轮只抓取并落库原话，未生成信号卡。配置模型密钥后重新检索即可得到信号卡。</div>`
@@ -201,6 +218,7 @@ function renderBoard() {
       ? "本轮修订：" + [...changed].map((k) => sections[k] || k).join("、")
       : "本轮各格判断未变";
   const freshNote = fresh.size ? `本轮新增证据 ${fresh.size} 条` : "未新增证据";
+  const coverage = coverageText(current.coverage);
 
   head.innerHTML = `
     <span class="title">${esc(rec.title)}</span>
@@ -212,7 +230,7 @@ function renderBoard() {
     <button class="ghost" id="btnFlag">${rec.saved ? "取消收藏" : "收藏"}</button>
     <button class="ghost" id="btnExport">导出 Markdown</button>
     <button class="ghost" id="btnDelete">删除</button>
-    <div class="revision">${esc(revision)} · ${esc(freshNote)}</div>`;
+    <div class="revision">${esc(revision)} · ${esc(freshNote)}${coverage ? ` · ${esc(coverage)}` : ""}</div>`;
 
   $("boardGrid").innerHTML = Object.keys(sections).map((key) => {
     const items = (current.sections || {})[key] || [];
@@ -232,16 +250,20 @@ function renderBoard() {
   const topics = data.topics || [];
   $("topics").innerHTML = topics.map((t) => {
     const scope = t.scope || {};
-    const budget = (scope.budget || []).reduce((a, b) => a + b, 0);
+    const budget = scope.budget || {};
+    const total = ["search", "comments", "transcript"].reduce((sum, k) => sum + (budget[k] || 0), 0);
     const meta = [fmtTime(t.created), `新增证据 ${(t.evidence || []).length} 条`];
-    if (scope.calls != null) meta.push(`调用 ${scope.calls}${budget ? " / " + budget : ""} 次`);
+    if (scope.calls != null) meta.push(`调用 ${scope.calls}${total ? " / " + total : ""} 次`);
+    if ((scope.channels || []).length) meta.push(`覆盖 ${scope.channels.join("、")}`);
     if (scope.dropped) meta.push(`剔除软广 ${scope.dropped} 条`);
     if (scope.stop) meta.push(scope.stop);
+    const skipped = (scope.skipped || []).map((s) => `${s.channel}${s.action ? " " + s.action : ""}（${s.reason}）`).join("；");
     return `<details class="topic">
       <summary><span class="tag">${esc(CATEGORY_LABELS[t.category] || CATEGORY_LABELS.other)}</span>深挖专题卡 · ${esc(t.question)}</summary>
       <div class="body">
         <div class="meta">${esc(meta.filter(Boolean).join(" · "))}</div>
         ${(t.queries || []).length ? `<div class="meta">实际检索词：${t.queries.map(esc).join(" / ")}</div>` : ""}
+        ${skipped ? `<div class="meta">跳过渠道：${esc(skipped)}</div>` : ""}
         ${(t.summary || []).length
           ? t.summary.map((f) => findingHtml(f)).join("")
           : `<div class="empty">本轮未形成可追溯的小结。</div>`}
@@ -275,6 +297,7 @@ function renderRuns() {
       <div><b>${esc(KIND_LABELS[r.kind] || r.kind)}</b> · ${esc(r.title || "")} <span class="state-${esc(r.state)}">${esc(r.state)}</span></div>
       <div class="meta">${esc(fmtTime(r.started))}${r.elapsed != null ? ` · 耗时 ${esc(r.elapsed)} 秒` : ""} · ${esc(r.message || "")}</div>
       ${(r.queries || []).length ? `<div class="meta">检索词：${r.queries.map(esc).join(" / ")}</div>` : ""}
+      ${(r.channels || []).length ? `<div class="meta">覆盖渠道：${r.channels.map(esc).join("、")}</div>` : ""}
     </div>`).join("") : `<div class="empty">暂无运行记录。</div>`;
 }
 
@@ -286,6 +309,8 @@ function renderKeyState() {
   $("stModel").className = "state " + (keys.model ? "ok" : "no");
   const model = (state.status && state.status.model) || {};
   $("modelInfo").textContent = `当前模型：${model.provider || ""} / ${model.name || ""}（在 config/research.json 中修改）`;
+  const channels = (state.status && state.status.channels) || [];
+  $("channelInfo").textContent = `数据源渠道：${channels.join("、") || "未配置"}（各渠道地位相同，在 config/research.json 中修改）`;
 }
 
 /* ---------- 通用动作 ---------- */
@@ -357,7 +382,9 @@ function toMarkdown(rec) {
     (d.versions || []).forEach((v) => {
       const changed = (v.changed || []).map((k) => sections[k] || k);
       const revision = v.v === 1 ? "首轮建档" : changed.length ? `本轮修订：${changed.join("、")}` : "本轮各格判断未变";
-      lines.push(`## v${v.v} · ${v.note || ""}（${fmtTime(v.created)}）`, "", `- ${revision} · 本轮新增证据 ${(v.fresh || []).length} 条`, "");
+      const cover = coverageText(v.coverage);
+      lines.push(`## v${v.v} · ${v.note || ""}（${fmtTime(v.created)}）`, "",
+        `- ${revision} · 本轮新增证据 ${(v.fresh || []).length} 条${cover ? ` · ${cover}` : ""}`, "");
       Object.keys(sections).forEach((key) => {
         lines.push(`### ${sections[key]}`, "");
         ((v.sections || {})[key] || []).forEach((f) => {

@@ -12,7 +12,14 @@
     ]
   },
   "min_discussion": 2,
-  "budgets": {"radar":[1,2], "initial":[2,3], "follow":[2,2]},
+  "channels": ["reddit", "youtube", "tiktok"],
+  "transcript_channels": ["youtube"],
+  "channel_note": "各渠道地位相同：每轮按顺序轮转分配检索词，评论与字幕预算按讨论量跨平台挑选。某个渠道的工具不可用或非免费时跳过并如实记录，不影响整轮。",
+  "budgets": {
+    "radar": {"search": 3, "comments": 2, "transcript": 0},
+    "initial": {"search": 3, "comments": 3, "transcript": 1},
+    "follow": {"search": 2, "comments": 2, "transcript": 1}
+  },
   "daily_call_budget": 150,
   "dedupe_seconds": 120,
   "model": {"provider":"deepseek","name":"deepseek-chat"},
