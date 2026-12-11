@@ -1,5 +1,43 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>灵感工作台</title><link rel="stylesheet" href="/app.css"></head>
-<body><header><strong>灵感工作台</strong><nav aria-label="主导航"></nav><button id="settings">设置</button></header>
-<main id="main"></main><aside id="popover" popover="manual"></aside><dialog id="sheet"></dialog><div id="status" role="status" aria-live="polite"></div>
-<script type="module" src="/app.js"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>灵感工作台</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="global-nav">
+    <div class="global-nav-inner">
+      <div class="brand-wordmark">
+        <span class="brand-dot" aria-hidden="true">
+          <svg class="sf-icon" style="width:13px;height:13px;stroke:#FFF;stroke-width:2;" viewBox="0 0 24 24">
+            <path d="M12 3v3m0 12v3M3 12h3m12 0h3m-2.6-6.4-2.1 2.1M8.7 15.3l-2.1 2.1m0-10.8 2.1 2.1m6.6 6.6 2.1 2.1"/>
+          </svg>
+        </span>
+        <span>灵感工作台</span>
+      </div>
+
+      <nav class="segmented-nav" aria-label="主导航">
+        <button class="seg-item" data-tab="radar">找灵感</button>
+        <button class="seg-item" data-tab="board">磨想法</button>
+        <button class="seg-item" data-tab="pool"><span>灵感池</span><span class="seg-count" id="poolCount">0</span></button>
+      </nav>
+
+      <button class="nav-settings-btn" id="settings">
+        <span class="status-dot" id="apiDot"></span>
+        <span>设置</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace-shell" id="main"></main>
+
+  <div id="popover" class="hidden" role="dialog"></div>
+  <dialog id="sheet"></dialog>
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
