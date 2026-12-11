@@ -91,6 +91,14 @@ export function dialog(title, ...nodes) {
   if (!sheet.open) sheet.showModal();
 }
 
+// 点击遮罩（弹窗外部暗色区域）即可关闭，解决「关不掉」的体验问题
+sheet.addEventListener("click", (e) => {
+  if (!sheet.open) return;
+  const r = sheet.getBoundingClientRect();
+  const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  if (!inside) sheet.close();
+});
+
 export function ask(title, place, value, submit) {
   const field = input(place, "text", value);
   const submitBtn = btn("确认", async () => {

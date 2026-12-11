@@ -1484,12 +1484,24 @@
   padding: 24px 26px 22px;
   width: 100%;
   max-width: 440px;
+  margin: auto;
   background: #FFFFFF;
   box-shadow: var(--shadow-modal);
   display: flex;
   flex-direction: column;
   gap: 16px;
   color: var(--text-primary);
+}
+#sheet .circle-close-btn {
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+  background: #E8E8ED;
+  color: #1D1D1F;
+  border-radius: 50%;
+}
+#sheet .circle-close-btn:hover {
+  background: #D9D9DE;
 }
 #sheet::backdrop { background: rgba(0, 0, 0, 0.24); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 #sheet .modal-sheet-head { display: flex; align-items: center; justify-content: space-between; }
