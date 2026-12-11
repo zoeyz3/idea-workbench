@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -8,6 +9,7 @@ from pathlib import Path
 from appkit import now, Problem, https
 
 DATA = Path.home() / "Library/Application Support/IdeaWorkbench"
+SCHEMA_VERSION = 1
 
 @contextmanager
 def db():
@@ -19,11 +21,22 @@ def db():
     finally:
         conn.close()
 
+def _version(c):
+    return c.execute("PRAGMA user_version").fetchone()[0]
+
 def init():
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = DATA / "workbench.sqlite3"
+    if target.exists():
+        with db() as c:
+            version = _version(c)
+        if version < SCHEMA_VERSION:
+            # 表结构升级前先备份旧库文件，升级失败也能原样退回。
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            shutil.copy2(target, DATA / f"workbench.sqlite3.backup-{stamp}")
     with db() as c:
-        version = c.execute("PRAGMA user_version").fetchone()[0]
-        if version > 1:
+        version = _version(c)
+        if version > SCHEMA_VERSION:
             raise Problem("数据库版本较新，请使用对应的新版工作台。")
         c.executescript("""
         CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL,

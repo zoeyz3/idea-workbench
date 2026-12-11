@@ -1,6 +1,8 @@
 """检索编排：构造检索词、按预算调用渠道适配器、证据去重落库、运行记录与失败降级。
 
 本层只负责“查多少、怎么查、查到后怎么存”，不做展示拼装；原话与链接由接口层按证据编号查库返回。
+多渠道平权：config/research.json 里 channels 声明的渠道地位相同，每轮按顺序轮转分配检索词；
+某个渠道的工具不可用或非免费时跳过并如实记录，不影响整轮；只有免费额度用尽才整轮停下。
 """
 import time
 from datetime import datetime, timezone
@@ -15,16 +17,21 @@ from storage import db
 
 LENSES = CONFIG["lenses"]
 BUDGETS = CONFIG["budgets"]
-CHANNEL = "reddit"  # 第一版先接通 Reddit，YouTube / TikTok 走同一结构后续接入
+CHANNELS = tuple(CONFIG.get("channels") or ("reddit",))
+TRANSCRIPT_CHANNELS = tuple(CONFIG.get("transcript_channels") or ())
 DAILY_BUDGET = int(CONFIG.get("daily_call_budget") or 150)
 DEDUPE_SECONDS = int(CONFIG.get("dedupe_seconds") or 120)
 
 _CACHE = {}
 
 
-def _budget(kind):
+class QuotaStop(Problem):
+    """今日免费额度用尽：必须整轮停下，不能按渠道降级继续。"""
+
+
+def _plan(kind):
     plan = BUDGETS.get(kind)
-    if not plan:
+    if not isinstance(plan, dict):
         raise Problem("未知的检索类型。")
     return plan
 
@@ -73,55 +80,90 @@ def _client(run):
 def _guard():
     used = db.calls_today()
     if used >= DAILY_BUDGET:
-        raise Problem(f"今日已提交 {used} 次调用，接近免费额度上限（每天 200 次），为避免超额已停止。"
-                      "额度在 00:00 UTC 重置。")
+        raise QuotaStop(f"今日已提交 {used} 次调用，接近免费额度上限（每天 200 次），为避免超额已停止。"
+                        "额度在 00:00 UTC 重置。")
 
 
-def _call(run, client, action, keyword, parent=None):
+def _call(run, client, channel, action, keyword, parent=None):
     """提交一次上游调用；相同请求在去重窗口内直接复用，避免连点烧额度。"""
-    cache_key = (CHANNEL, action, keyword, (parent or {}).get("url") or "")
+    cache_key = (channel, action, keyword, (parent or {}).get("url") or "")
     stamp = time.monotonic()
     hit = _CACHE.get(cache_key)
     if hit and stamp - hit[0] < DEDUPE_SECONDS:
-        _log(run, {"endpoint": f"/free/{CHANNEL}/{action}", "query": keyword, "state": "复用缓存", "cached": True})
+        _log(run, {"endpoint": f"/free/{channel}/{action}", "query": keyword, "state": "复用缓存", "cached": True})
         return hit[1]
     _guard()
-    items = client.run(CHANNEL, action, keyword, parent)
+    items = client.run(channel, action, keyword, parent)
     _CACHE[cache_key] = (stamp, items)
     return items
 
 
-def _phrases(text, lenses):
-    """把中文话题/问题转成英文检索短语，并按视角追加词缀。"""
+def _phrase(channel, base, lens):
+    suffix = LENSES.get(lens, "")
+    if channel != "reddit":
+        suffix = suffix.replace(" OR ", " ")  # 布尔检索语法只有 Reddit 保证支持
+    return (base + " " + suffix).strip()[:200]
+
+
+def _pairs(text, lenses):
+    """把中文话题/问题转成英文检索短语，并按渠道轮转：先让每个渠道各轮到一次。"""
     base = writer.query(text)
-    phrases = []
+    pairs = []
     for lens in lenses:
-        suffix = LENSES.get(lens, "")
-        phrase = (base + " " + suffix).strip()[:200]
-        if phrase and phrase not in phrases:
-            phrases.append(phrase)
-    return phrases
+        for channel in CHANNELS:
+            phrase = _phrase(channel, base, lens)
+            if phrase and (channel, phrase) not in pairs:
+                pairs.append((channel, phrase))
+    return pairs
 
 
-def _gather(run, phrases, comments_budget):
+def _fetch(run, client, channel, action, keyword, parent, coverage):
+    """调用一次上游；渠道不可用时降级跳过（返回 None），额度用尽则整轮停下。"""
+    try:
+        return _call(run, client, channel, action, keyword, parent)
+    except QuotaStop:
+        raise
+    except Problem as err:
+        _log(run, {"endpoint": f"/free/{channel}/{action}", "state": "渠道跳过",
+                   "channel": channel, "reason": str(err)})
+        coverage["skipped"].append({"channel": channel, "action": action, "reason": str(err)})
+        return None
+
+
+def _gather(run, pairs, plan):
+    """按预算检索多个渠道，返回 (证据, 剔除软广条数, 本轮覆盖情况)。"""
     client = _client(run)
     items = {}
-    for phrase in phrases:
-        for item in _call(run, client, "search", phrase):
+    coverage = {"searched": [], "skipped": []}
+    for channel, phrase in pairs[:int(plan.get("search") or 0)]:
+        found = _fetch(run, client, channel, "search", phrase, None, coverage)
+        if found is None:
+            continue
+        if channel not in coverage["searched"]:
+            coverage["searched"].append(channel)
+        for item in found:
             items.setdefault(item["id"], item)
-    posts, dropped_posts = sieve.clean(list(items.values()))
+    posts, dropped = sieve.clean(list(items.values()))
     items = {item["id"]: item for item in posts}
-    for parent in sieve.hot(list(items.values()), comments_budget):
-        for item in _call(run, client, "comments", "", parent):
+    ranked = sieve.hot(list(items.values()), len(items) or 1)
+    comment_parents = ranked[:int(plan.get("comments") or 0)]
+    # 视频类证据额外读字幕：与评论是两类材料，同一条视频两边都取不算重复调用。
+    transcript_parents = [p for p in ranked
+                          if p.get("platform") in TRANSCRIPT_CHANNELS][:int(plan.get("transcript") or 0)]
+    for parent in comment_parents:
+        for item in _fetch(run, client, parent.get("platform") or CHANNELS[0], "comments", "", parent, coverage) or []:
+            items.setdefault(item["id"], item)
+    for parent in transcript_parents:
+        for item in _fetch(run, client, parent.get("platform") or CHANNELS[0], "transcript", "", parent, coverage) or []:
             items.setdefault(item["id"], item)
     kept, dropped_more = sieve.clean(list(items.values()))
-    dropped = dropped_posts + dropped_more
+    dropped += dropped_more
     if dropped:
         _log(run, {"state": "软广剔除", "dropped": dropped})
     items = {item["id"]: item for item in kept}
     if items:
         db.add_evidence(list(items.values()))
-    return items, dropped
+    return items, dropped, coverage
 
 
 def _save(rec):
@@ -153,11 +195,14 @@ def _changed(previous, sections):
             if [f["text"] for f in sections.get(k, [])] != [f["text"] for f in old.get(k, [])]]
 
 
-def _scope(run, phrases, plan, dropped):
-    """如实记录本轮已查范围：检索词、实际调用次数、预算与剔除条数。"""
+def _scope(run, phrases, plan, dropped, coverage):
+    """如实记录本轮已查范围：检索词、覆盖渠道、实际调用次数、预算与停止原因。"""
     calls = _stats(run, dropped)["calls"]
-    return {"queries": list(phrases), "calls": calls, "budget": list(plan), "dropped": dropped,
-            "stop": "已用满本轮调用预算" if calls >= sum(plan) else "本轮检索完成"}
+    total = sum(int(plan.get(k) or 0) for k in ("search", "comments", "transcript"))
+    return {"queries": list(phrases), "channels": list(coverage.get("searched") or []),
+            "skipped": list(coverage.get("skipped") or []),
+            "calls": calls, "budget": dict(plan), "dropped": dropped,
+            "stop": "已用满本轮调用预算" if calls >= total else "本轮检索完成"}
 
 
 def _official(official):
@@ -185,11 +230,13 @@ def radar(topic, lens="all", raw=False):
         raise Problem("未知的观察视角。")
     run = _begin("radar", topic, "")
     try:
-        searches, comments = _budget("radar")
-        phrases = _phrases(topic, [lens])[:searches]
+        plan = _plan("radar")
+        pairs = _pairs(topic, [lens])[:int(plan.get("search") or 0)]
+        phrases = [phrase for _, phrase in pairs]
         run["queries"] = phrases
         db.write_run(run)
-        items, dropped = _gather(run, phrases, comments)
+        items, dropped, coverage = _gather(run, pairs, plan)
+        run["channels"] = list(coverage["searched"])
         if not items:
             _finish(run, "empty", "本轮没有找到可用的原话。")
             raise Problem("本轮没有找到可用的原话。可换个说法或视角再试。")
@@ -198,7 +245,7 @@ def radar(topic, lens="all", raw=False):
             rec = {"id": db.uid(), "kind": "signal", "title": topic[:200], "saved": False,
                    "data": {"topic": topic, "lens": lens, "queries": phrases, "cards": [],
                             "raw_only": True, "evidence": sorted(items), "run": run["id"],
-                            "created": now(), "stats": _stats(run, dropped)}}
+                            "coverage": coverage, "created": now(), "stats": _stats(run, dropped)}}
             _save(rec)
             _finish(run, "raw", "未配置模型密钥，本轮只抓取并落库原话。" if not model_ready else "仅抓取原话。")
             return rec, run
@@ -207,8 +254,8 @@ def radar(topic, lens="all", raw=False):
         rec = {"id": db.uid(), "kind": "signal", "title": topic[:200], "saved": False,
                "data": {"topic": topic, "lens": lens, "queries": phrases, "cards": result["cards"],
                         "raw_only": False, "model": result["model"], "template": result["template"],
-                        "evidence": sorted(items), "run": run["id"], "created": now(),
-                        "stats": _stats(run, dropped)}}
+                        "evidence": sorted(items), "run": run["id"], "coverage": coverage,
+                        "created": now(), "stats": _stats(run, dropped)}}
         _save(rec)
         _finish(run, "done", f"生成 {len(result['cards'])} 张信号卡。")
         return rec, run
@@ -225,24 +272,26 @@ def initial(title, question=""):
     question = (question or title).strip()
     run = _begin("initial", title, question)
     try:
-        searches, comments = _budget("initial")
-        phrases = _phrases(question, ["complaints", "workaround"])[:searches]
+        plan = _plan("initial")
+        pairs = _pairs(question, ["complaints", "workaround"])[:int(plan.get("search") or 0)]
+        phrases = [phrase for _, phrase in pairs]
         run["queries"] = phrases
         db.write_run(run)
-        items, dropped = _gather(run, phrases, comments)
+        items, dropped, coverage = _gather(run, pairs, plan)
+        run["channels"] = list(coverage["searched"])
         if not items:
             _finish(run, "empty", "本轮没有找到可用的原话。")
-            raise Problem("本轮没有找到可用的原话。可换个说法再试。")
-        board = writer.analyze(title, question, items, sorted(items))
-        _board(board, items)
+            raise Problem("本轮没有找到可用的原话。可换个说法或视角再试。")
+        board = _board(writer.analyze(title, question, items, sorted(items)), items)
         version = {"v": 1, "created": now(), "question": question, "queries": phrases,
                    "sections": board["sections"], "leads": board["leads"],
                    "model": board["model"], "template": board["template"],
                    "evidence": sorted(items), "note": "首轮建档",
-                   "changed": [], "fresh": sorted(items)}
+                   "changed": [], "fresh": sorted(items), "coverage": coverage}
         rec = {"id": db.uid(), "kind": "idea", "title": title[:200], "saved": False,
                "data": {"question": question, "versions": [version], "topics": [],
-                        "evidence": sorted(items), "created": now(), "stats": _stats(run, dropped)}}
+                        "evidence": sorted(items), "coverage": coverage,
+                        "created": now(), "stats": _stats(run, dropped)}}
         _save(rec)
         _finish(run, "done", "已生成 v1 主白板。")
         return rec, run
@@ -264,17 +313,19 @@ def follow(rid, question, official=None):
     data.setdefault("versions", [])
     run = _begin("follow", rec["title"], question)
     try:
-        searches, comments = _budget("follow")
-        phrases = _phrases(question, ["all", "complaints"])[:searches]
+        plan = _plan("follow")
+        pairs = _pairs(question, ["all", "complaints"])[:int(plan.get("search") or 0)]
+        phrases = [phrase for _, phrase in pairs]
         run["queries"] = phrases
         db.write_run(run)
-        items, dropped = _gather(run, phrases, comments)
+        items, dropped, coverage = _gather(run, pairs, plan)
+        run["channels"] = list(coverage["searched"])
         extra = _official(official)
         if extra:
             items[extra["id"]] = extra
         known = set(data.get("evidence", []))
         fresh = sorted(i for i in items if i not in known)
-        scope = _scope(run, phrases, (searches, comments), dropped)
+        scope = _scope(run, phrases, plan, dropped, coverage)
         if not fresh:
             # 连续检索没有新增独立材料：如实停手并留档，不升版本、不编造新判断。
             reason = "本轮没有检索到可用的原话" if not items else "连续检索没有新增独立材料"
@@ -296,10 +347,12 @@ def follow(rid, question, official=None):
                    "queries": phrases, "sections": board["sections"], "leads": board["leads"],
                    "model": board["model"], "template": board["template"],
                    "evidence": sorted(all_items), "note": "深挖：" + question[:60],
-                   "changed": _changed(previous, board["sections"]), "fresh": fresh}
+                   "changed": _changed(previous, board["sections"]), "fresh": fresh,
+                   "coverage": coverage}
         data["versions"].append(version)
         data["topics"].append(topic_card)
         data["evidence"] = sorted(known | set(all_items))
+        data["coverage"] = coverage
         data["stats"] = _stats(run, dropped)
         _save(rec)
         _finish(run, "done", f"新增 {len(fresh)} 条证据，主白板升至 v{version['v']}。")
@@ -328,7 +381,8 @@ def reanalyze(rid, question=""):
                    "queries": [], "sections": board["sections"], "leads": board["leads"],
                    "model": board["model"], "template": board["template"],
                    "evidence": sorted(items), "note": "基于已有证据重算",
-                   "changed": _changed(previous, board["sections"]), "fresh": []}
+                   "changed": _changed(previous, board["sections"]), "fresh": [],
+                   "coverage": {"searched": [], "skipped": []}}
         data["versions"].append(version)
         _save(rec)
         _finish(run, "done", f"主白板升至 v{version['v']}（未新增检索）。")
