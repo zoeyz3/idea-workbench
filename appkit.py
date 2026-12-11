@@ -1,0 +1,50 @@
+import json
+import re
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent
+CONFIG = json.loads((ROOT / "config/research.json").read_text())
+SECTIONS = {"pain":"真实痛感与现行做法", "alternatives":"已浮现的现有方案与竞品",
+            "counter":"冷水与反面声音", "hypotheses":"有启发的切入假设"}
+
+class Problem(Exception):
+    """A safe error that may be shown in the local interface."""
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+def https(url):
+    if not isinstance(url, str) or len(url) > 4096 or re.search(r"[\s\\\x00-\x1f]", url):
+        return False
+    try:
+        parts = urlsplit(url)
+        return parts.scheme == "https" and bool(parts.hostname) and not parts.username and not parts.password
+    except ValueError:
+        return False
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+def request_json(host, path, key, body=None):
+    payload = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(host + path, data=payload, headers={
+        "Authorization": "Bearer " + key, "Content-Type": "application/json", "Accept":"application/json"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=45) as response:
+            raw = response.read(8_000_001)
+        if len(raw) > 8_000_000:
+            raise Problem("供应商返回的数据太大，请缩小检索范围。")
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError()
+        return data
+    except urllib.error.HTTPError as err:
+        tip = {401:"请检查接口密钥",403:"当前账户无此权限",402:"额度不足",429:"达到调用频率或额度限制"}.get(err.code,"请核对工具参数或稍后再试")
+        raise Problem(f"供应商返回 HTTP {err.code}，{tip}。") from None
+    except (ValueError, OSError):
+        raise Problem("供应商未返回有效结果或请求超时。请查看运行记录。") from None

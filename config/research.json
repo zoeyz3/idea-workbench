@@ -1,0 +1,7 @@
+{
+  "lenses": {"all":"","complaints":"alternative OR expensive","workaround":"manually OR spreadsheet","bounty":"recommend OR looking for"},
+  "exclude": ["i built", "just launched", "check out my app", "try my product"],
+  "budgets": {"radar":[1,2], "initial":[2,3], "follow":[2,2]},
+  "model": {"provider":"deepseek","name":"deepseek-chat"},
+  "evidence_per_analysis":32
+}
