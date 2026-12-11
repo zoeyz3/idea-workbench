@@ -1,0 +1,20 @@
+{
+  "lenses": {"all":"","complaints":"alternative OR expensive","workaround":"manually OR spreadsheet","bounty":"recommend OR looking for"},
+  "exclude": ["i built", "just launched", "check out my app", "try my product"],
+  "promo": {
+    "note": "命中任一短语即视为同行自推软广，直接剔除；只提到自己工具名但没有推广动作的吐槽保留",
+    "phrases": [
+      "check out my", "just launched", "we just launched", "i just launched",
+      "i built", "we built", "i made", "we made", "just released", "just shipped",
+      "sign up", "signup", "discount code", "promo code", "coupon code",
+      "free trial", "link in bio", "dm me", "pm me", "use my", "try my",
+      "my startup", "our new tool", "affiliate", "sponsored", "launching soon"
+    ]
+  },
+  "min_discussion": 2,
+  "budgets": {"radar":[1,2], "initial":[2,3], "follow":[2,2]},
+  "daily_call_budget": 150,
+  "dedupe_seconds": 120,
+  "model": {"provider":"deepseek","name":"deepseek-chat"},
+  "evidence_per_analysis": 32
+}
