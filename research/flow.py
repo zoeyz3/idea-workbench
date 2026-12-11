@@ -5,10 +5,11 @@
 import time
 from datetime import datetime, timezone
 
-from appkit import CONFIG, Problem, now
+from appkit import CONFIG, SECTIONS, Problem, now
 from models import writer
 from providers.monid import Client
 from research import filter as sieve
+from research import sources
 from secrets_local import key
 from storage import db
 
@@ -129,6 +130,36 @@ def _save(rec):
     return rec
 
 
+def _support(rows, items):
+    """给每条判断补上样本厚度：几个独立来源在支撑它。"""
+    for row in rows:
+        row["support"] = sources.thickness(row.get("refs"), items)
+    return rows
+
+
+def _board(board, items):
+    """统一给四格、线索与专题小结补上样本厚度。"""
+    for key in SECTIONS:
+        _support(board["sections"].get(key, []), items)
+    _support(board["leads"], items)
+    _support(board["topic"], items)
+    return board
+
+
+def _changed(previous, sections):
+    """本轮修订了哪几格：与上一版逐格比对判断文字。"""
+    old = (previous or {}).get("sections") or {}
+    return [k for k in SECTIONS
+            if [f["text"] for f in sections.get(k, [])] != [f["text"] for f in old.get(k, [])]]
+
+
+def _scope(run, phrases, plan, dropped):
+    """如实记录本轮已查范围：检索词、实际调用次数、预算与剔除条数。"""
+    calls = _stats(run, dropped)["calls"]
+    return {"queries": list(phrases), "calls": calls, "budget": list(plan), "dropped": dropped,
+            "stop": "已用满本轮调用预算" if calls >= sum(plan) else "本轮检索完成"}
+
+
 def _official(official):
     """补录竞品官方资料：只接受 https 链接与原文摘录。"""
     if not isinstance(official, dict):
@@ -172,6 +203,7 @@ def radar(topic, lens="all", raw=False):
             _finish(run, "raw", "未配置模型密钥，本轮只抓取并落库原话。" if not model_ready else "仅抓取原话。")
             return rec, run
         result = writer.signals(topic, items)
+        _support(result["cards"], items)
         rec = {"id": db.uid(), "kind": "signal", "title": topic[:200], "saved": False,
                "data": {"topic": topic, "lens": lens, "queries": phrases, "cards": result["cards"],
                         "raw_only": False, "model": result["model"], "template": result["template"],
@@ -202,10 +234,12 @@ def initial(title, question=""):
             _finish(run, "empty", "本轮没有找到可用的原话。")
             raise Problem("本轮没有找到可用的原话。可换个说法再试。")
         board = writer.analyze(title, question, items, sorted(items))
+        _board(board, items)
         version = {"v": 1, "created": now(), "question": question, "queries": phrases,
                    "sections": board["sections"], "leads": board["leads"],
                    "model": board["model"], "template": board["template"],
-                   "evidence": sorted(items), "note": "首轮建档"}
+                   "evidence": sorted(items), "note": "首轮建档",
+                   "changed": [], "fresh": sorted(items)}
         rec = {"id": db.uid(), "kind": "idea", "title": title[:200], "saved": False,
                "data": {"question": question, "versions": [version], "topics": [],
                         "evidence": sorted(items), "created": now(), "stats": _stats(run, dropped)}}
@@ -226,6 +260,8 @@ def follow(rid, question, official=None):
     if not question:
         raise Problem("请输入想深挖的问题。")
     data = rec["data"]
+    data.setdefault("topics", [])
+    data.setdefault("versions", [])
     run = _begin("follow", rec["title"], question)
     try:
         searches, comments = _budget("follow")
@@ -238,17 +274,29 @@ def follow(rid, question, official=None):
             items[extra["id"]] = extra
         known = set(data.get("evidence", []))
         fresh = sorted(i for i in items if i not in known)
+        scope = _scope(run, phrases, (searches, comments), dropped)
         if not fresh:
-            _finish(run, "empty", "本轮没有新增独立材料，主白板保持不变。")
-            raise Problem("本轮没有新增独立材料。可换个问法，或补录竞品官方资料后再试。")
+            # 连续检索没有新增独立材料：如实停手并留档，不升版本、不编造新判断。
+            reason = "本轮没有检索到可用的原话" if not items else "连续检索没有新增独立材料"
+            data["topics"].append({"id": db.uid(), "question": question, "created": now(),
+                                   "queries": phrases, "category": "other", "summary": [],
+                                   "evidence": [], "run": run["id"],
+                                   "gaps": [reason + "，主白板保持不变。"],
+                                   "scope": dict(scope, stop=reason)})
+            _save(rec)
+            _finish(run, "empty", reason + "，已记录本轮已查范围。")
+            return rec, run
         all_items = db.evidence_map(sorted(known | set(items)))
-        board = writer.analyze(rec["title"], question, all_items, fresh)
+        board = _board(writer.analyze(rec["title"], question, all_items, fresh), all_items)
+        previous = data["versions"][-1] if data.get("versions") else None
         topic_card = {"id": db.uid(), "question": question, "created": now(), "queries": phrases,
-                      "summary": board["topic"], "evidence": fresh, "run": run["id"]}
+                      "category": board["category"], "summary": board["topic"], "evidence": fresh,
+                      "run": run["id"], "gaps": board["gaps"], "scope": scope}
         version = {"v": len(data["versions"]) + 1, "created": now(), "question": question,
                    "queries": phrases, "sections": board["sections"], "leads": board["leads"],
                    "model": board["model"], "template": board["template"],
-                   "evidence": sorted(all_items), "note": "深挖：" + question[:60]}
+                   "evidence": sorted(all_items), "note": "深挖：" + question[:60],
+                   "changed": _changed(previous, board["sections"]), "fresh": fresh}
         data["versions"].append(version)
         data["topics"].append(topic_card)
         data["evidence"] = sorted(known | set(all_items))
@@ -274,11 +322,13 @@ def reanalyze(rid, question=""):
     question = (question or data.get("question") or rec["title"]).strip()
     run = _begin("reanalyze", rec["title"], question)
     try:
-        board = writer.analyze(rec["title"], question, items, [])
+        board = _board(writer.analyze(rec["title"], question, items, []), items)
+        previous = data["versions"][-1] if data.get("versions") else None
         version = {"v": len(data["versions"]) + 1, "created": now(), "question": question,
                    "queries": [], "sections": board["sections"], "leads": board["leads"],
                    "model": board["model"], "template": board["template"],
-                   "evidence": sorted(items), "note": "基于已有证据重算"}
+                   "evidence": sorted(items), "note": "基于已有证据重算",
+                   "changed": _changed(previous, board["sections"]), "fresh": []}
         data["versions"].append(version)
         _save(rec)
         _finish(run, "done", f"主白板升至 v{version['v']}（未新增检索）。")

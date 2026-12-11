@@ -143,7 +143,7 @@ label.file { display: inline-block; }
 .finding:first-of-type { border-top: 0; padding-top: 0; }
 .finding .text { margin-bottom: 6px; }
 
-.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .chip {
   border: 1px solid var(--line);
   background: #fff;
@@ -153,6 +153,33 @@ label.file { display: inline-block; }
   font-size: 12px;
 }
 .chip:hover { background: var(--accent-soft); }
+.chip.fresh { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+.support {
+  font-size: 12px;
+  color: var(--ok);
+  background: #ecfdf5;
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+.support.weak { color: var(--warn); background: var(--warn-soft); }
+
+.finding .extra { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.finding .extra b { color: var(--text); font-weight: 600; }
+
+.cell.changed { border-color: var(--accent); background: #f7faff; }
+.tag {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.board-head .revision { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.topic .gaps { margin-top: 8px; font-size: 13px; color: var(--warn); }
+.topic .gaps b { font-weight: 600; }
 
 .refs { margin-top: 8px; display: grid; gap: 8px; }
 .ref {
