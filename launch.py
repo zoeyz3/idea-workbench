@@ -126,7 +126,7 @@ async def api_radar(request: Request):
         rec, run_record = flow.radar(str(data.get("topic") or ""), str(data.get("lens") or "all"),
                                      bool(data.get("raw")))
         return dict(bundle(rec), run=run_record)
-    return run(task)
+    return await run_in_threadpool(run, task)
 
 
 @app.post("/api/idea")
@@ -135,7 +135,7 @@ async def api_idea(request: Request):
     def task():
         rec, run_record = flow.initial(str(data.get("title") or ""), str(data.get("question") or ""))
         return dict(bundle(rec), run=run_record)
-    return run(task)
+    return await run_in_threadpool(run, task)
 
 
 @app.post("/api/follow")
@@ -144,7 +144,7 @@ async def api_follow(request: Request):
     def task():
         rec, run_record = flow.follow(str(data.get("id") or ""), str(data.get("question") or ""), data.get("official"))
         return dict(bundle(rec), run=run_record)
-    return run(task)
+    return await run_in_threadpool(run, task)
 
 
 @app.post("/api/reanalyze")
@@ -153,7 +153,7 @@ async def api_reanalyze(request: Request):
     def task():
         rec, run_record = flow.reanalyze(str(data.get("id") or ""), str(data.get("question") or ""))
         return dict(bundle(rec), run=run_record)
-    return run(task)
+    return await run_in_threadpool(run, task)
 
 
 @app.get("/api/records")

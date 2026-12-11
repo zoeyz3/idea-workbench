@@ -151,8 +151,10 @@ function radar() {
 
   const wrap = main.querySelector(".radar-wrap");
   if (!c) {
-    wrap.append(el("div", "pool-empty-state", el("div", "empty-icon-circle", svg(ICON.bookmark, 20)),
-      el("div", "", S.status.keys.monid ? "暂无信号" : "尚未配置 Monid"),
+    const ready = S.status.keys.monid;
+    wrap.append(el("div", "pool-empty-state", el("div", "empty-icon-circle", svg(ICON.search, 20)),
+      el("div", "", ready ? "输入话题，点「搜索」开始找灵感" : "尚未配置 Monid"),
+      el("div", "muted", ready ? "例如：表格新手为什么学不会、贵软件的替代品" : "右上角「设置」里填入 Monid API Key"),
       el("div", "", btn("看示例", showExample, "pill-btn pill-light pill-sm"))));
     return;
   }
@@ -499,6 +501,5 @@ async function boot() {
   if (draft) { S.active = await record(draft.id); S.v = S.active.record.data.versions.length; }
   if (sessionStorage.hotBatch) { try { S.hot = deck(await record(sessionStorage.hotBatch)); } catch { sessionStorage.removeItem("hotBatch"); } }
   render();
-  if (!S.hot && S.status.keys.monid) await loadDeck();
 }
 boot().catch((e) => { render(); msg(e.message); });
