@@ -279,10 +279,22 @@ def connectivity():
 app.mount("/", StaticFiles(directory=str(UI), html=True), name="ui")
 
 
+def _open_browser(u):
+    """非阻塞打开浏览器：用 macOS 的 open 命令（fire-and-forget），避免 webbrowser.open 在浏览器未启动时阻塞主线程。"""
+    try:
+        import subprocess
+        subprocess.Popen(["open", u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        try:
+            webbrowser.open(u)
+        except Exception:
+            pass
+
+
 def main():
     db.init()
     url = f"http://127.0.0.1:{PORT}/#token={TOKEN}"
-    threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    threading.Timer(1.2, lambda: _open_browser(url)).start()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
 
 
