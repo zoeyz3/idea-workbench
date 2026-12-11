@@ -8,6 +8,11 @@ import socket
 import threading
 import webbrowser
 from pathlib import Path
+from models import writer
+from research import workspace
+from appkit import request_json
+from starlette.concurrency import run_in_threadpool
+import asyncio
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -202,12 +207,81 @@ async def api_example():
     return run(task)
 
 
+LOCK = asyncio.Lock()
+
+@app.get("/api/library")
+def library():
+    return run(workspace.catalog)
+
+@app.post("/api/workspace")
+async def change_workspace(request: Request):
+    p = await body(request)
+    op = p.get("op")
+    def task():
+        if op == "new":
+            rec = workspace.new_draft(p.get("title"),p.get("source"),p.get("index",0))
+        elif op == "archive":
+            rec = workspace.archive(p)
+        elif op == "resume":
+            rec = workspace.resume(p["id"])
+        else:
+            rec = workspace.update(p)
+        return bundle(rec)
+    async with LOCK:
+        return await run_in_threadpool(run,task)
+
+@app.get("/api/model-settings")
+def read_settings():
+    return writer.model_settings()
+
+@app.post("/api/configure")
+async def configure(request: Request):
+    p = await body(request)
+    def task():
+        current = writer.model_settings()
+        base = str(p.get("base","")).strip().rstrip("/")
+        model = str(p.get("model","")).strip()
+        if base not in [h+"/v1" for h in writer.HOSTS.values()] or not model:
+            raise Problem("请选择支持的模型接口并填写模型名。")
+        if current["base"] != base and not p.get("modelKey"):
+            raise Problem("切换供应商需要填写该供应商的密钥。")
+        if p.get("monidKey"): secrets_local.save("monid",p["monidKey"])
+        if p.get("modelKey"): secrets_local.save("model",p["modelKey"])
+        tmp = db.DATA / "model.json.tmp"
+        tmp.write_text(json.dumps({"base":base,"name":model}))
+        tmp.replace(db.DATA / "model.json")
+        return {"ok":True}
+    async with LOCK:
+        return run(task)
+
+@app.post("/api/connectivity")
+def connectivity():
+    def task():
+        results = []
+        for name, label in (("monid","Monid"),("model","模型")):
+            try:
+                k = secrets_local.key(name)
+                if not k:
+                    results.append(label+"未配置")
+                    continue
+                if name=="monid":
+                    request_json("https://api.monid.ai","/v1/discover",k,{"query":"reddit search","limit":1})
+                else:
+                    settings=writer.model_settings()
+                    request_json(settings["base"],"/chat/completions",k,{"model":settings["name"],"messages":[{"role":"user","content":"OK"}],"max_tokens":8})
+                results.append(label+"已连通")
+            except Problem as err:
+                results.append(label+"："+str(err))
+        return {"message":" · ".join(results)}
+    return run(task)
+
+
 app.mount("/", StaticFiles(directory=str(UI), html=True), name="ui")
 
 
 def main():
     db.init()
-    url = f"http://127.0.0.1:{PORT}/?token={TOKEN}"
+    url = f"http://127.0.0.1:{PORT}/#token={TOKEN}"
     threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
 
