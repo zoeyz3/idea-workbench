@@ -118,7 +118,8 @@ async def api_forget_key(name: str):
 async def api_radar(request: Request):
     data = await body(request)
     def task():
-        rec, run_record = flow.radar(str(data.get("topic") or ""), str(data.get("lens") or "all"))
+        rec, run_record = flow.radar(str(data.get("topic") or ""), str(data.get("lens") or "all"),
+                                     bool(data.get("raw")))
         return dict(bundle(rec), run=run_record)
     return run(task)
 

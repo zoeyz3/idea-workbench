@@ -2,15 +2,23 @@
 
 本层只负责“查多少、怎么查、查到后怎么存”，不做展示拼装；原话与链接由接口层按证据编号查库返回。
 """
+import time
+from datetime import datetime, timezone
+
 from appkit import CONFIG, Problem, now
 from models import writer
 from providers.monid import Client
+from research import filter as sieve
 from secrets_local import key
 from storage import db
 
 LENSES = CONFIG["lenses"]
 BUDGETS = CONFIG["budgets"]
 CHANNEL = "reddit"  # 第一版先接通 Reddit，YouTube / TikTok 走同一结构后续接入
+DAILY_BUDGET = int(CONFIG.get("daily_call_budget") or 150)
+DEDUPE_SECONDS = int(CONFIG.get("dedupe_seconds") or 120)
+
+_CACHE = {}
 
 
 def _budget(kind):
@@ -35,10 +43,23 @@ def _log(run, note):
     db.write_run(run)
 
 
+def _elapsed(run):
+    try:
+        return round((datetime.now(timezone.utc) - datetime.fromisoformat(run["started"])).total_seconds(), 1)
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
 def _finish(run, state, message=""):
+    run["elapsed"] = _elapsed(run)
     run.update(state=state, message=message, ended=now())
     db.write_run(run)
     return run
+
+
+def _stats(run, dropped=0):
+    return {"calls": sum(1 for s in run.get("steps", []) if s.get("state") == "提交中"),
+            "elapsed": _elapsed(run), "cost": run.get("cost", 0), "dropped": dropped}
 
 
 def _client(run):
@@ -46,6 +67,27 @@ def _client(run):
     if not token:
         raise Problem("请先在接口设置中保存 Monid 密钥。")
     return Client(token, lambda note: _log(run, note))
+
+
+def _guard():
+    used = db.calls_today()
+    if used >= DAILY_BUDGET:
+        raise Problem(f"今日已提交 {used} 次调用，接近免费额度上限（每天 200 次），为避免超额已停止。"
+                      "额度在 00:00 UTC 重置。")
+
+
+def _call(run, client, action, keyword, parent=None):
+    """提交一次上游调用；相同请求在去重窗口内直接复用，避免连点烧额度。"""
+    cache_key = (CHANNEL, action, keyword, (parent or {}).get("url") or "")
+    stamp = time.monotonic()
+    hit = _CACHE.get(cache_key)
+    if hit and stamp - hit[0] < DEDUPE_SECONDS:
+        _log(run, {"endpoint": f"/free/{CHANNEL}/{action}", "query": keyword, "state": "复用缓存", "cached": True})
+        return hit[1]
+    _guard()
+    items = client.run(CHANNEL, action, keyword, parent)
+    _CACHE[cache_key] = (stamp, items)
+    return items
 
 
 def _phrases(text, lenses):
@@ -60,24 +102,25 @@ def _phrases(text, lenses):
     return phrases
 
 
-def _parents(items, limit):
-    """优先给讨论量高的帖子读评论。"""
-    ranked = sorted(items, key=lambda e: (e.get("discussion") or 0), reverse=True)
-    return [e for e in ranked if e.get("url")][:limit]
-
-
 def _gather(run, phrases, comments_budget):
     client = _client(run)
     items = {}
     for phrase in phrases:
-        for item in client.run(CHANNEL, "search", phrase):
+        for item in _call(run, client, "search", phrase):
             items.setdefault(item["id"], item)
-    for parent in _parents(list(items.values()), comments_budget):
-        for item in client.run(CHANNEL, "comments", "", parent):
+    posts, dropped_posts = sieve.clean(list(items.values()))
+    items = {item["id"]: item for item in posts}
+    for parent in sieve.hot(list(items.values()), comments_budget):
+        for item in _call(run, client, "comments", "", parent):
             items.setdefault(item["id"], item)
+    kept, dropped_more = sieve.clean(list(items.values()))
+    dropped = dropped_posts + dropped_more
+    if dropped:
+        _log(run, {"state": "软广剔除", "dropped": dropped})
+    items = {item["id"]: item for item in kept}
     if items:
         db.add_evidence(list(items.values()))
-    return items
+    return items, dropped
 
 
 def _save(rec):
@@ -103,7 +146,7 @@ def _official(official):
     return item
 
 
-def radar(topic, lens="all"):
+def radar(topic, lens="all", raw=False):
     topic = (topic or "").strip()
     if not topic:
         raise Problem("请输入想了解的话题。")
@@ -115,15 +158,25 @@ def radar(topic, lens="all"):
         phrases = _phrases(topic, [lens])[:searches]
         run["queries"] = phrases
         db.write_run(run)
-        items = _gather(run, phrases, comments)
+        items, dropped = _gather(run, phrases, comments)
         if not items:
             _finish(run, "empty", "本轮没有找到可用的原话。")
             raise Problem("本轮没有找到可用的原话。可换个说法或视角再试。")
+        model_ready = bool(key("model"))
+        if raw or not model_ready:
+            rec = {"id": db.uid(), "kind": "signal", "title": topic[:200], "saved": False,
+                   "data": {"topic": topic, "lens": lens, "queries": phrases, "cards": [],
+                            "raw_only": True, "evidence": sorted(items), "run": run["id"],
+                            "created": now(), "stats": _stats(run, dropped)}}
+            _save(rec)
+            _finish(run, "raw", "未配置模型密钥，本轮只抓取并落库原话。" if not model_ready else "仅抓取原话。")
+            return rec, run
         result = writer.signals(topic, items)
         rec = {"id": db.uid(), "kind": "signal", "title": topic[:200], "saved": False,
                "data": {"topic": topic, "lens": lens, "queries": phrases, "cards": result["cards"],
-                        "model": result["model"], "template": result["template"],
-                        "evidence": sorted(items), "run": run["id"], "created": now()}}
+                        "raw_only": False, "model": result["model"], "template": result["template"],
+                        "evidence": sorted(items), "run": run["id"], "created": now(),
+                        "stats": _stats(run, dropped)}}
         _save(rec)
         _finish(run, "done", f"生成 {len(result['cards'])} 张信号卡。")
         return rec, run
@@ -144,7 +197,7 @@ def initial(title, question=""):
         phrases = _phrases(question, ["complaints", "workaround"])[:searches]
         run["queries"] = phrases
         db.write_run(run)
-        items = _gather(run, phrases, comments)
+        items, dropped = _gather(run, phrases, comments)
         if not items:
             _finish(run, "empty", "本轮没有找到可用的原话。")
             raise Problem("本轮没有找到可用的原话。可换个说法再试。")
@@ -155,7 +208,7 @@ def initial(title, question=""):
                    "evidence": sorted(items), "note": "首轮建档"}
         rec = {"id": db.uid(), "kind": "idea", "title": title[:200], "saved": False,
                "data": {"question": question, "versions": [version], "topics": [],
-                        "evidence": sorted(items), "created": now()}}
+                        "evidence": sorted(items), "created": now(), "stats": _stats(run, dropped)}}
         _save(rec)
         _finish(run, "done", "已生成 v1 主白板。")
         return rec, run
@@ -179,7 +232,7 @@ def follow(rid, question, official=None):
         phrases = _phrases(question, ["all", "complaints"])[:searches]
         run["queries"] = phrases
         db.write_run(run)
-        items = _gather(run, phrases, comments)
+        items, dropped = _gather(run, phrases, comments)
         extra = _official(official)
         if extra:
             items[extra["id"]] = extra
@@ -199,6 +252,7 @@ def follow(rid, question, official=None):
         data["versions"].append(version)
         data["topics"].append(topic_card)
         data["evidence"] = sorted(known | set(all_items))
+        data["stats"] = _stats(run, dropped)
         _save(rec)
         _finish(run, "done", f"新增 {len(fresh)} 条证据，主白板升至 v{version['v']}。")
         return rec, run

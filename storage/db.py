@@ -3,6 +3,7 @@ import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from appkit import now, Problem, https
 
@@ -103,6 +104,18 @@ def write_run(run):
 def runs():
     with db() as c:
         return [json.loads(r[0]) for r in c.execute("SELECT data FROM runs ORDER BY rowid DESC LIMIT 30")]
+
+def calls_today():
+    """统计今天已向上游提交的调用次数，用于免费额度守卫。"""
+    today = datetime.now(timezone.utc).date().isoformat()
+    total = 0
+    with db() as c:
+        for row in c.execute("SELECT data FROM runs"):
+            run = json.loads(row["data"])
+            if str(run.get("started", ""))[:10] != today:
+                continue
+            total += sum(1 for step in run.get("steps", []) if step.get("state") == "提交中")
+    return total
 
 def backup():
     with db() as c:

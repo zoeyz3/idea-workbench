@@ -121,10 +121,26 @@ function renderLenses() {
 
 function renderRadar(record, evidence) {
   const data = record.data;
-  $("radarQueries").innerHTML = (data.queries || []).length
+  const stats = data.stats || {};
+  const meta = [];
+  if (stats.calls != null) meta.push(`${stats.calls} 次调用`);
+  if (stats.elapsed != null) meta.push(`耗时 ${stats.elapsed} 秒`);
+  if (stats.cost != null) meta.push(`额度 ${stats.cost}`);
+  if (stats.dropped) meta.push(`剔除软广 ${stats.dropped} 条`);
+  const queries = (data.queries || []).length
     ? "实际提交的英文检索词：" + data.queries.map((q) => `<code>${esc(q)}</code>`).join(" ")
     : "";
-  $("radarCards").innerHTML = (data.cards || []).map((c) => cardHtml(c, evidence)).join("");
+  $("radarQueries").innerHTML = queries + (meta.length ? `<div>本轮：${esc(meta.join(" · "))}</div>` : "");
+
+  const notice = data.raw_only
+    ? `<div class="notice">本轮只抓取并落库原话，未生成信号卡。配置模型密钥后重新检索即可得到信号卡。</div>`
+    : "";
+  const cards = (data.cards || []).map((c) => cardHtml(c, evidence)).join("");
+  const raw = data.raw_only
+    ? `<div class="card"><h4>本轮原话（${(data.evidence || []).length} 条）</h4>
+        ${(data.evidence || []).map((id) => evidenceHtml(id, evidence)).join("")}</div>`
+    : "";
+  $("radarCards").innerHTML = notice + cards + raw;
 }
 
 /* ---------- 磨想法 ---------- */
@@ -205,7 +221,7 @@ function renderRuns() {
   $("runs").innerHTML = runs.length ? runs.map((r) => `
     <div class="run">
       <div><b>${esc(KIND_LABELS[r.kind] || r.kind)}</b> · ${esc(r.title || "")} <span class="state-${esc(r.state)}">${esc(r.state)}</span></div>
-      <div class="meta">${esc(fmtTime(r.started))} · ${esc(r.message || "")}</div>
+      <div class="meta">${esc(fmtTime(r.started))}${r.elapsed != null ? ` · 耗时 ${esc(r.elapsed)} 秒` : ""} · ${esc(r.message || "")}</div>
       ${(r.queries || []).length ? `<div class="meta">检索词：${r.queries.map(esc).join(" / ")}</div>` : ""}
     </div>`).join("") : `<div class="empty">暂无运行记录。</div>`;
 }
@@ -411,7 +427,8 @@ $("radarGo").addEventListener("click", (event) => busy(event.target, "检索中�
   });
   showRecord(data.record, data.evidence);
   await refresh();
-  toast(`找到 ${data.record.data.cards.length} 条信号。`);
+  const d = data.record.data;
+  toast(d.raw_only ? `已抓取 ${d.evidence.length} 条原话，未生成信号卡。` : `找到 ${d.cards.length} 条信号。`);
 }));
 
 $("ideaGo").addEventListener("click", (event) => busy(event.target, "建档中…", async () => {

@@ -1,5 +1,6 @@
 import json
 import re
+import socket
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -44,7 +45,17 @@ def request_json(host, path, key, body=None):
             raise ValueError()
         return data
     except urllib.error.HTTPError as err:
-        tip = {401:"请检查接口密钥",403:"当前账户无此权限",402:"额度不足",429:"达到调用频率或额度限制"}.get(err.code,"请核对工具参数或稍后再试")
+        tip = {401:"请检查接口密钥是否有效",
+               402:"账户额度不足，免费额度用尽后需等待重置或充值",
+               403:"当前账户无此权限",
+               404:"接口不存在，请核对渠道适配器",
+               408:"上游执行超时",
+               429:"已达到调用频率或免费额度上限（免费额度每小时 50 次、每天 200 次，00:00 UTC 重置）",
+               500:"上游服务异常"}.get(err.code,"请核对工具参数或稍后再试")
         raise Problem(f"供应商返回 HTTP {err.code}，{tip}。") from None
+    except urllib.error.URLError as err:
+        if isinstance(getattr(err, "reason", None), (TimeoutError, socket.timeout)):
+            raise Problem("网络超时，本轮未取得结果。请稍后重试。") from None
+        raise Problem("无法连接供应商，请检查网络后重试。") from None
     except (ValueError, OSError):
-        raise Problem("供应商未返回有效结果或请求超时。请查看运行记录。") from None
+        raise Problem("供应商未返回有效结果。请查看运行记录。") from None
