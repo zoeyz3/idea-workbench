@@ -1,124 +1,43 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>产品灵感工作台 · 本地版</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>灵感工作台</title>
   <link rel="stylesheet" href="/app.css" />
 </head>
 <body>
-  <header class="top">
-    <div class="brand">产品灵感工作台<span class="sub">本地版</span></div>
-    <nav class="tabs" id="tabs">
-      <button data-tab="radar" class="on">找灵感</button>
-      <button data-tab="board">磨想法</button>
-      <button data-tab="vault">灵感池</button>
-    </nav>
-    <div class="tools">
-      <button id="btnExample" class="ghost">看示例</button>
-      <button id="btnSettings" class="ghost">接口设置</button>
+  <header class="global-nav">
+    <div class="global-nav-inner">
+      <div class="brand-wordmark">
+        <span class="brand-dot" aria-hidden="true">
+          <svg class="sf-icon" style="width:13px;height:13px;stroke:#FFF;stroke-width:2;" viewBox="0 0 24 24">
+            <path d="M12 3v3m0 12v3M3 12h3m12 0h3m-2.6-6.4-2.1 2.1M8.7 15.3l-2.1 2.1m0-10.8 2.1 2.1m6.6 6.6 2.1 2.1"/>
+          </svg>
+        </span>
+        <span>灵感工作台</span>
+      </div>
+
+      <nav class="segmented-nav" aria-label="主导航">
+        <button class="seg-item" data-tab="radar">找灵感</button>
+        <button class="seg-item" data-tab="board">磨想法</button>
+        <button class="seg-item" data-tab="pool"><span>灵感池</span><span class="seg-count" id="poolCount">0</span></button>
+      </nav>
+
+      <button class="nav-settings-btn" id="settings">
+        <span class="status-dot" id="apiDot"></span>
+        <span>设置</span>
+      </button>
     </div>
   </header>
 
-  <main>
-    <!-- 找灵感 -->
-    <section id="tab-radar" class="tab on">
-      <div class="panel">
-        <h2>找灵感 · 机会信号卡</h2>
-        <p class="hint">输入你感兴趣的话题，系统会先落库原始证据，再生成信号卡。找不到就如实说找不到。</p>
-        <div class="row">
-          <input id="radarTopic" type="text" placeholder="例如：跨境独立站退换货" />
-          <select id="radarLens"></select>
-          <button id="radarGo" class="primary">开始检索</button>
-        </div>
-        <div id="radarQueries" class="queries"></div>
-        <div id="radarCards" class="cards"></div>
-      </div>
-    </section>
+  <main class="workspace-shell" id="main"></main>
 
-    <!-- 磨想法 -->
-    <section id="tab-board" class="tab">
-      <div class="panel">
-        <h2>磨想法 · 轻量主白板</h2>
-        <p class="hint">可以从灵感卡带入，也可以直接写自己的想法。首轮只做轻量建档，想深挖时再点线索胶囊。</p>
-        <div class="row">
-          <input id="ideaTitle" type="text" placeholder="你的想法，一句话" />
-          <input id="ideaQuestion" type="text" placeholder="可选：本轮想先弄清的问题" />
-          <button id="ideaGo" class="primary">首轮建档</button>
-        </div>
-        <div id="boardHead" class="board-head"></div>
-        <div id="boardGrid" class="board-grid"></div>
-        <div id="leads" class="leads"></div>
-        <div class="follow">
-          <div class="row">
-            <input id="followQ" type="text" placeholder="自由追查：想深挖什么问题？" />
-            <button id="followGo" class="primary">深挖一次</button>
-          </div>
-          <details class="official">
-            <summary>补录竞品官方资料（可选）</summary>
-            <div class="row">
-              <input id="officialUrl" type="text" placeholder="官方页面 https 链接" />
-              <input id="officialTitle" type="text" placeholder="页面标题" />
-            </div>
-            <textarea id="officialQuote" rows="3" placeholder="原文摘录（如定价、功能说明），需注明获取日期"></textarea>
-          </details>
-        </div>
-        <div id="topics" class="topics"></div>
-      </div>
-    </section>
+  <div id="popover" class="hidden" role="dialog"></div>
+  <dialog id="sheet"></dialog>
+  <div id="status" role="status" aria-live="polite"></div>
 
-    <!-- 灵感池 -->
-    <section id="tab-vault" class="tab">
-      <div class="panel">
-        <h2>灵感池 · 本机研究档案</h2>
-        <p class="hint">只做干净的档案库，不设状态标签。断网也能浏览已保存的原话。</p>
-        <div class="row">
-          <button id="btnBackup" class="ghost">导出 JSON 备份</button>
-          <label class="ghost file">恢复备份<input id="fileRestore" type="file" accept="application/json" hidden /></label>
-          <label class="ghost file">导入旧版收藏<input id="fileLegacy" type="file" accept="application/json" hidden /></label>
-        </div>
-        <div id="vaultList" class="vault"></div>
-        <h3>最近运行记录</h3>
-        <div id="runs" class="runs"></div>
-      </div>
-    </section>
-  </main>
-
-  <div id="settings" class="modal hidden">
-    <div class="sheet">
-      <h2>接口设置</h2>
-      <p class="hint">只有两把密钥，写入 macOS 钥匙串，仅本机后端读取。浏览器里不保存任何密钥。</p>
-      <div class="key-row">
-        <div class="key-label">Monid 数据源密钥 <span id="stMonid" class="state"></span></div>
-        <div class="row">
-          <input id="keyMonid" type="password" placeholder="粘贴密钥" />
-          <button data-key="monid" class="primary save">保存</button>
-          <button data-key="monid" class="ghost forget">清除</button>
-        </div>
-      </div>
-      <div class="key-row">
-        <div class="key-label">大模型密钥 <span id="stModel" class="state"></span></div>
-        <div class="row">
-          <input id="keyModel" type="password" placeholder="粘贴密钥" />
-          <button data-key="model" class="primary save">保存</button>
-          <button data-key="model" class="ghost forget">清除</button>
-        </div>
-      </div>
-      <p class="hint" id="modelInfo"></p>
-      <p class="hint" id="channelInfo"></p>
-      <div class="row end"><button id="settingsClose" class="ghost">关闭</button></div>
-    </div>
-  </div>
-
-  <div id="example" class="modal hidden">
-    <div class="sheet wide">
-      <h2>看示例</h2>
-      <div id="exampleBody"></div>
-      <div class="row end"><button id="exampleClose" class="ghost">关闭</button></div>
-    </div>
-  </div>
-
-  <div id="toast" class="toast hidden"></div>
-  <script src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

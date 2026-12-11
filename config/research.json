@@ -14,6 +14,7 @@
   "min_discussion": 2,
   "channels": ["reddit", "youtube", "tiktok"],
   "transcript_channels": ["youtube"],
+  "reddit_subreddits": ["smallbusiness", "ecommerce", "Entrepreneur", "Shopify", "SaaS", "sideproject", "startups"],
   "channel_note": "各渠道地位相同：每轮按顺序轮转分配检索词，评论与字幕预算按讨论量跨平台挑选。某个渠道的工具不可用或非免费时跳过并如实记录，不影响整轮。",
   "budgets": {
     "radar": {"search": 3, "comments": 2, "transcript": 0},
