@@ -4,7 +4,7 @@ import shutil
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from appkit import now, Problem, https
 
@@ -131,6 +131,18 @@ def calls_today():
             if str(run.get("started", ""))[:10] != today:
                 continue
             total += sum(1 for step in run.get("steps", []) if step.get("state") == "提交中")
+    return total
+
+
+def calls_past_hour():
+    """统计过去 60 分钟已向上游提交的调用次数（本地近似，供额度展示）。"""
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")
+    total = 0
+    with db() as c:
+        for row in c.execute("SELECT data FROM runs"):
+            run = json.loads(row["data"])
+            total += sum(1 for step in run.get("steps", [])
+                         if step.get("state") == "提交中" and str(step.get("at") or "") >= cutoff)
     return total
 
 def backup():

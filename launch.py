@@ -97,6 +97,35 @@ def bundle(rec):
     return {"record": rec, "evidence": db.evidence_map(refs_of(rec["data"]))}
 
 
+MONID = "https://api.monid.ai"
+# 上游免费额度（见 appkit.py 429 文案）：每小时 50 次、每天 200 次，00:00 UTC 重置。
+MONID_LIMITS = {"hourly": 50, "daily": 200}
+
+
+def _local_quota():
+    today = db.calls_today()
+    return {"today_used": today, "hour_used": db.calls_past_hour(),
+            "daily": MONID_LIMITS["daily"], "hourly": MONID_LIMITS["hourly"],
+            "remaining": max(0, MONID_LIMITS["daily"] - today), "cost": None, "source": "local"}
+
+
+def quota():
+    """真实额度余额：优先上游 /v1/usage，失败时降级本地统计。"""
+    token = secrets_local.key("monid")
+    if token:
+        try:
+            usage = request_json(MONID, "/v1/usage", token)
+            series = (usage.get("series") or {}).get("runs") or []
+            today = int(series[-1]) if series else 0
+            return {"today_used": today, "hour_used": db.calls_past_hour(),
+                    "daily": MONID_LIMITS["daily"], "hourly": MONID_LIMITS["hourly"],
+                    "remaining": max(0, MONID_LIMITS["daily"] - today),
+                    "cost": (usage.get("totals") or {}).get("cost", 0), "source": "remote"}
+        except Problem:
+            pass
+    return _local_quota()
+
+
 def status():
     keys = {}
     for name in secrets_local.NAMES:
@@ -105,12 +134,18 @@ def status():
         except Problem:
             keys[name] = False
     return {"keys": keys, "sections": SECTIONS, "lenses": CONFIG["lenses"], "model": CONFIG["model"],
-            "channels": list(flow.CHANNELS), "records": db.listing(), "runs": db.runs()[:12]}
+            "channels": list(flow.CHANNELS), "records": db.listing(), "runs": db.runs()[:12],
+            "quota": _local_quota()}
 
 
 @app.get("/api/status")
 def api_status():
     return run(status)
+
+
+@app.get("/api/quota")
+async def api_quota():
+    return await run_in_threadpool(run, quota)
 
 
 @app.post("/api/keys")

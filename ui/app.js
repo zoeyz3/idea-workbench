@@ -46,6 +46,18 @@ function render() {
   if (count) count.textContent = S.library.filter((x) => x.saved).length;
   const dot = document.getElementById("apiDot");
   if (dot) dot.classList.toggle("online", !!(S.status.keys?.monid && S.status.keys?.model));
+  const qp = document.getElementById("quotaPill");
+  if (qp) {
+    const q = S.status.quota || {};
+    if (typeof q.remaining === "number") {
+      qp.textContent = "额度 " + q.remaining;
+      qp.classList.toggle("low", q.remaining <= 20);
+      qp.title = `Monid 免费额度：今日已用 ${q.today_used} / ${q.daily}，剩余 ${q.remaining}；过去 1 小时 ${q.hour_used} / ${q.hourly}`;
+    } else {
+      qp.textContent = "";
+      qp.title = "";
+    }
+  }
   if (S.tab === "radar") radar();
   else if (S.tab === "board") board();
   else pool();
@@ -458,6 +470,33 @@ function pool() {
   list();
 }
 
+function quotaBox() {
+  const box = el("div", "quota-box");
+  const num = (v) => (typeof v === "number" ? String(v) : "…");
+  function draw() {
+    const q = S.status.quota || {};
+    box.replaceChildren(
+      el("div", "quota-grid",
+        el("div", "quota-cell",
+          el("span", "quota-label", "今日已用"), el("b", "", num(q.today_used)),
+          el("span", "quota-sub", "每日上限 " + (q.daily ?? 200))),
+        el("div", "quota-cell",
+          el("span", "quota-label", "今日剩余"), el("b", "", num(q.remaining)),
+          el("span", "quota-sub", q.source === "remote" ? "已同步上游" : "本地统计")),
+        el("div", "quota-cell",
+          el("span", "quota-label", "过去 1 小时"), el("b", "", num(q.hour_used)),
+          el("span", "quota-sub", "每小时上限 " + (q.hourly ?? 50)))),
+      el("p", "muted", "Monid 免费额度：每天 200 次、每小时 50 次，00:00 UTC 重置。"),
+      el("div", "actions",
+        btn("刷新余额", async () => {
+          try { S.status.quota = await api("quota"); } catch (e) { msg(e.message); }
+          draw();
+        }, "pill-btn pill-light pill-sm")));
+  }
+  draw();
+  return box;
+}
+
 async function settings() {
   const m = await api("model-settings");
   const mon = input("Monid API Key", "password");
@@ -479,7 +518,7 @@ async function settings() {
     mon.value = ""; modelKey.value = "";
     S.status = await api("status");
   }
-  dialog("接口设置",
+  dialog("接口设置", quotaBox(),
     el("label", "", "Monid API Key", mon),
     el("div", "", el("span", "field-caption", "模型接口"), base),
     modelKey, name, result,

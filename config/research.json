@@ -22,7 +22,7 @@
     "initial": {"search": 3, "comments": 3, "transcript": 1},
     "follow": {"search": 2, "comments": 2, "transcript": 1}
   },
-  "daily_call_budget": 150,
+  "daily_call_budget": 200,
   "dedupe_seconds": 120,
   "model": {"provider":"deepseek","name":"deepseek-chat"},
   "evidence_per_analysis": 32
