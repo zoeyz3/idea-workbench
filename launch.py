@@ -13,6 +13,7 @@ from research import workspace
 from appkit import request_json
 from starlette.concurrency import run_in_threadpool
 import asyncio
+from weakref import WeakValueDictionary
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -104,18 +105,18 @@ def status():
 
 
 @app.get("/api/status")
-async def api_status():
+def api_status():
     return run(status)
 
 
 @app.post("/api/keys")
 async def api_save_key(request: Request):
     data = await body(request)
-    return run(lambda: (secrets_local.save(str(data.get("name") or ""), str(data.get("value") or "")), {"ok": True})[1])
+    return await run_in_threadpool(run,lambda: (secrets_local.save(str(data.get("name") or ""), str(data.get("value") or "")), {"ok": True})[1])
 
 
 @app.delete("/api/keys/{name}")
-async def api_forget_key(name: str):
+def api_forget_key(name: str):
     return run(lambda: (secrets_local.forget(name), {"ok": True})[1])
 
 
@@ -124,7 +125,7 @@ async def api_radar(request: Request):
     data = await body(request)
     def task():
         rec, run_record = flow.radar(str(data.get("topic") or ""), str(data.get("lens") or "all"),
-                                     bool(data.get("raw")))
+                                     bool(data.get("raw")), data.get("hotIndex"))
         return dict(bundle(rec), run=run_record)
     return await run_in_threadpool(run, task)
 
@@ -157,12 +158,12 @@ async def api_reanalyze(request: Request):
 
 
 @app.get("/api/records")
-async def api_records():
+def api_records():
     return run(db.listing)
 
 
 @app.get("/api/records/{rid}")
-async def api_record(rid: str):
+def api_record(rid: str):
     return run(lambda: bundle(db.record(rid)))
 
 
@@ -173,12 +174,12 @@ async def api_flag(rid: str, request: Request):
 
 
 @app.delete("/api/records/{rid}")
-async def api_drop(rid: str):
+def api_drop(rid: str):
     return run(lambda: (db.drop(rid), {"ok": True})[1])
 
 
 @app.get("/api/backup")
-async def api_backup():
+def api_backup():
     def task():
         return JSONResponse(db.backup(), headers={
             "Content-Disposition": 'attachment; filename="idea-workbench-backup.json"'})
@@ -191,13 +192,13 @@ async def api_backup():
 @app.post("/api/restore")
 async def api_restore(request: Request):
     data = await body(request)
-    return run(lambda: {"imported": db.restore(data.get("bundle"))})
+    return await run_in_threadpool(run,lambda: {"imported": db.restore(data.get("bundle"))})
 
 
 @app.post("/api/legacy")
 async def api_legacy(request: Request):
     data = await body(request)
-    return run(lambda: {"imported": db.import_legacy(data.get("entries"))})
+    return await run_in_threadpool(run,lambda: {"imported": db.import_legacy(data.get("entries"))})
 
 
 @app.get("/api/example")
@@ -207,7 +208,11 @@ async def api_example():
     return run(task)
 
 
-LOCK = asyncio.Lock()
+SETTINGS_LOCK = asyncio.Lock()
+RECORD_LOCKS = WeakValueDictionary()
+
+def record_lock(rid):
+    return RECORD_LOCKS.setdefault(str(rid), asyncio.Lock())
 
 @app.get("/api/library")
 def library():
@@ -227,7 +232,7 @@ async def change_workspace(request: Request):
         else:
             rec = workspace.update(p)
         return bundle(rec)
-    async with LOCK:
+    async with record_lock(p.get("target") or p.get("id") or secrets.token_hex(12)):
         return await run_in_threadpool(run,task)
 
 @app.get("/api/model-settings")
@@ -251,8 +256,8 @@ async def configure(request: Request):
         tmp.write_text(json.dumps({"base":base,"name":model}))
         tmp.replace(db.DATA / "model.json")
         return {"ok":True}
-    async with LOCK:
-        return run(task)
+    async with SETTINGS_LOCK:
+        return await run_in_threadpool(run,task)
 
 @app.post("/api/connectivity")
 def connectivity():

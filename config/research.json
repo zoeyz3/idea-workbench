@@ -12,6 +12,7 @@
     ]
   },
   "min_discussion": 2,
+  "hot_min_comments": 20,
   "channels": ["reddit", "youtube", "tiktok"],
   "transcript_channels": ["youtube"],
   "reddit_subreddits": ["smallbusiness", "ecommerce", "Entrepreneur", "Shopify", "SaaS", "sideproject", "startups"],

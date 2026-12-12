@@ -1478,7 +1478,7 @@
 }
 #status.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-#sheet {
+#sheet[open] {
   border: none;
   border-radius: 24px;
   padding: 24px 26px 22px;

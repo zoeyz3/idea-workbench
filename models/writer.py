@@ -73,14 +73,16 @@ def analyze(title, question, items, fresh):
 
 def signals(topic, items, cap=6):
     sample = list(items.values())[-CONFIG["evidence_per_analysis"]:]
-    allowed = {e["id"] for e in sample}
-    material = [{k:e.get(k) for k in ("id","platform","title","quote","published","context")} for e in sample]
+    aliases = {f"E{n}": item["id"] for n, item in enumerate(sample, 1)}
+    material = [dict({k:item.get(k) for k in ("platform","title","quote","published","context")},id=alias)
+                for item,alias in zip(sample,aliases)]
     result = call(SIGNAL_PROMPT,{"话题":topic,"资料":material},2600)
     cards = []
     for row in result.get("cards") if isinstance(result.get("cards"),list) else []:
         if not isinstance(row,dict) or not isinstance(row.get("text"),str) or not row["text"].strip():
             continue
-        refs = list(dict.fromkeys(i for i in (row.get("refs") or []) if isinstance(i,str) and i in allowed))
+        refs = list(dict.fromkeys(aliases[i] for i in (row.get("refs") or [])
+                                  if isinstance(i,str) and i in aliases))
         if not refs:
             continue
         pitch = row.get("pitch")

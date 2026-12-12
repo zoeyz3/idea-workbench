@@ -71,13 +71,16 @@ def add_evidence(items):
                       [(e["id"], json.dumps(e,ensure_ascii=False)) for e in items])
 
 def evidence_map(ids):
+    ids = list(dict.fromkeys(ids))
+    found = {}
     with db() as c:
-        found = {}
-        for i in dict.fromkeys(ids):
-            row = c.execute("SELECT data FROM evidence WHERE id=?",(i,)).fetchone()
-            if row:
-                found[i] = json.loads(row[0])
-        return found
+        for start in range(0, len(ids), 500):
+            batch = ids[start:start + 500]
+            slots = ",".join("?" for _ in batch)
+            for row in c.execute(f"SELECT id,data FROM evidence WHERE id IN ({slots})",batch):
+                found[row["id"]] = json.loads(row["data"])
+    return {i:found[i] for i in ids if i in found}
+
 
 def put(c, rec):
     c.execute("""INSERT INTO records VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET

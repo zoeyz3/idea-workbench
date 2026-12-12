@@ -11,7 +11,6 @@ const change = (p) => api("workspace", p);
 const version = () => S.active?.record.data.versions[S.v - 1];
 const live = () => S.v === S.active?.record.data.versions.length;
 const currentDeck = () => S.search || S.hot;
-const cyclicTopics = ["manual workaround spreadsheet", "looking for an alternative to expensive software", "how do you handle customer requests", "manually tracking orders"];
 let rotation = Number(sessionStorage.hotRotation || 0);
 const labels = { radar: "找灵感", board: "磨想法", pool: "灵感池" };
 
@@ -89,16 +88,17 @@ function deck(b, query = "") {
   return { b, query, cards, i: 0 };
 }
 async function loadDeck(query = "", lens = "all") {
-  await work("检索中…", async () => {
-    const topic = query || cyclicTopics[rotation % cyclicTopics.length];
-    const b = await api("radar", { topic, lens });
+  await work(query ? "检索中…" : "正在收集热门讨论…", async () => {
+    const hotIndex = query ? null : rotation++;
+    if (!query) sessionStorage.hotRotation = rotation;
+    const b = await api("radar", { topic: query, lens, hotIndex });
     if (query) S.search = deck(b, query);
     else {
       S.prev = S.hot;
       S.hot = deck(b);
       S.search = null;
       sessionStorage.hotBatch = b.record.id;
-      sessionStorage.hotRotation = ++rotation;
+
     }
     render();
   });
@@ -133,7 +133,7 @@ function radar() {
   const lens = select([["all", "综合"], ["complaints", "差评"], ["workaround", "手动流程"], ["bounty", "求推荐"]], S.lens || "all");
   lens.className = "persp-select";
   lens.onchange = () => (S.lens = lens.value);
-  const go = btn("搜索", () => q.value.trim() && loadDeck(q.value.trim(), lens.value), "pill-btn pill-light pill-sm");
+  const go = btn("搜索", () => loadDeck(q.value.trim(), lens.value), "pill-btn pill-light pill-sm");
   q.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) go.click(); };
 
   const left = el("div", "radar-left-controls", searchPill(q, lens));
@@ -153,15 +153,18 @@ function radar() {
   if (!c) {
     const ready = S.status.keys.monid;
     wrap.append(el("div", "pool-empty-state", el("div", "empty-icon-circle", svg(ICON.search, 20)),
-      el("div", "", ready ? "输入话题，点「搜索」开始找灵感" : "尚未配置 Monid"),
-      el("div", "muted", ready ? "例如：表格新手为什么学不会、贵软件的替代品" : "右上角「设置」里填入 Monid API Key"),
+      el("div", "", ready ? "热门灵感" : "尚未配置 Monid"),
+      el("div", "muted", ready ? "可点「换一批」获取热门讨论" : "右上角「设置」里填入 Monid API Key"),
       el("div", "", btn("看示例", showExample, "pill-btn pill-light pill-sm"))));
     return;
   }
 
+  if (d.b.record.data.raw_only) wrap.append(el("p", "muted", "本轮仅展示原话 · " + (d.b.record.data.analysis_note || "未生成分析")));
   const eyebrow = el("div", "hero-eyebrow",
     el("span", "channel-pill", el("span", "channel-indicator"), el("span", "", platform(e) + (e?.context ? " · " + e.context : ""))),
     link(e));
+  const heat = d.b.record.data.coverage?.heat?.[e?.source];
+  if (heat) eyebrow.append(el("span", "muted", heat));
   const quote = el("div", "hero-quote", e?.quote || "暂无摘录");
   (c.refs || []).forEach((id) => { const cte = cite(id, map); if (cte) quote.append(cte); });
   const pods = el("div", "bento-pods-row");
@@ -500,6 +503,8 @@ async function boot() {
   const draft = S.library.find((x) => !x.saved && x.id === sessionStorage.activeDraft) || S.library.find((x) => !x.saved && x.kind === "idea");
   if (draft) { S.active = await record(draft.id); S.v = S.active.record.data.versions.length; }
   if (sessionStorage.hotBatch) { try { S.hot = deck(await record(sessionStorage.hotBatch)); } catch { sessionStorage.removeItem("hotBatch"); } }
+  if (S.hot && (!S.hot.b.record.data.coverage?.heat || Date.now() - Date.parse(S.hot.b.record.data.created) > 6 * 3600000)) S.hot = null;
   render();
+  if (!S.hot && S.status.keys.monid) await loadDeck();
 }
 boot().catch((e) => { render(); msg(e.message); });

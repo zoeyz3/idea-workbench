@@ -65,24 +65,6 @@ class Client:
     def __init__(self, token, log):
         self.token = token
         self.log = log
-        self.providers = {}
-
-    def provider(self, channel, action):
-        endpoint = f"/free/{channel}/{action}"
-        if endpoint not in self.providers:
-            for query in (f"{channel} {action} free", f"{channel} {action}"):
-                data = request_json(HOST, "/v1/discover", self.token, {"query": query, "limit": 20})
-                for row in data.get("results", []):
-                    for option in [row, *(row.get("alternatives") or [])]:
-                        if option.get("endpoint") == endpoint and row.get("provider"):
-                            self.providers[endpoint] = row["provider"]
-                            break
-                if endpoint in self.providers:
-                    break
-        if endpoint not in self.providers:
-            raise Problem(f"该账户的工具目录未返回 {endpoint}。")
-        return self.providers[endpoint], endpoint
-
     def _submit(self, endpoint, provider, args, keyword, parent, extra=None):
         """提交任务、轮询到结束并记录，返回原始结果。"""
         note = {"endpoint": endpoint, "query": keyword if not parent else "", "state": "提交中"}
@@ -107,47 +89,50 @@ class Client:
         return result
 
     def run(self, channel, action, keyword, parent=None):
-        if channel not in CHANNELS or action not in ("search", "comments", "transcript"):
+        if channel == "reddit" and action == "hot":
+            if keyword not in CONFIG.get("reddit_subreddits", []):
+                raise Problem("未配置该热门版块。")
+            action = "subreddit-posts"
+        elif channel not in CHANNELS or action not in ("search", "comments", "transcript"):
             raise Problem("不支持该操作。")
         if channel == "reddit" and action == "search":
-            return self._reddit_browse(keyword)
-        provider, endpoint = self.provider(channel, action)
+            return self._reddit_search(keyword)
+        provider, endpoint = "sft", f"/free/{channel}/{action}"
         info = request_json(HOST, "/v1/inspect", self.token, {"provider": provider, "endpoint": endpoint})
         if not free_price(info.get("price")):
             raise Problem(f"未能确认 {endpoint} 单价为零，已停止。")
-        args = make_input(info, action, keyword, parent)
+        args = make_input(info, action, keyword, parent, {"subreddit":keyword,"sort":"hot"} if action=="subreddit-posts" else None)
         result = self._submit(endpoint, provider, args, keyword, parent)
-        return extract(channel, action, result.get("output"), parent)
+        return extract(channel, "search" if action=="subreddit-posts" else action, result.get("output"), parent)
 
-    def _reddit_browse(self, keyword):
-        """免费 Reddit 关键词检索工具已被上游下架（/free/reddit/search 返回 404），
-        改为浏览 config.reddit_subreddits 中相关版块的近期帖子作为兜底。"""
-        subs = list(CONFIG.get("reddit_subreddits") or [])
-        if not subs:
-            raise Problem("Reddit 免费关键词检索已失效，且未配置备用版块（config 里的 reddit_subreddits）。")
-        provider, endpoint = self.provider("reddit", "subreddit-posts")
-        info = request_json(HOST, "/v1/inspect", self.token, {"provider": provider, "endpoint": endpoint})
+    def _reddit_search(self, keyword):
+        """reddit 关键词搜索：全时段精确搜索，无匹配时改用更短关键词重试。
+
+        上游约定：帖子需包含查询的每个词（常见词不计数、OR 不扩宽），且默认只查过去一个月，
+        因此放宽到 all-time，并把过长查询精简为前 3 个词，避免「词太多→无匹配」。
+        """
+        info = request_json(HOST, "/v1/inspect", self.token, {"provider": "sft", "endpoint": "/free/reddit/search"})
         if not free_price(info.get("price")):
-            raise Problem(f"未能确认 {endpoint} 单价为零，已停止。")
-        collected = {}
-        for sub in subs:
-            args = make_input(info, "search", keyword, None, {"subreddit": sub})
-            body = args.setdefault("body", {})
-            for drop in ("query", "q", "keyword", "search"):
-                body.pop(drop, None)
+            raise Problem("未能确认 /free/reddit/search 单价为零，已停止。")
+        words = [w for w in keyword.split() if w.strip()]
+        queries = [keyword]
+        if len(words) > 3:
+            shorter = " ".join(words[:3])
+            if shorter != keyword:
+                queries.append(shorter)
+        last = None
+        for q in queries:
             try:
-                result = self._submit(endpoint, provider, args, keyword, None, {"subreddit": sub})
-            except Problem:
-                continue  # 单个版块失败不影响其余
-            if result.get("status") in ("FAILED", "BLOCKED", "TIMED_OUT", "CANCELLED", "CANCELED"):
-                continue
-            for item in extract("reddit", "search", result.get("output"), None):
-                collected[item["id"]] = item
-            if len(collected) >= 12:
-                break
-        if not collected:
-            raise Problem("Reddit 免费关键词检索已失效，备用版块也未取得结果。")
-        return list(collected.values())
+                args = make_input(info, "search", q, None, {"postedwithin": "all-time"})
+                result = self._submit("/free/reddit/search", "sft", args, q, None)
+                items = extract("reddit", "search", result.get("output"))
+                if items:
+                    return items
+            except Problem as err:
+                last = err
+        if last is not None:
+            raise last
+        raise Problem("Reddit 搜索无结果，可换个更短的关键词再试。")
 
 def extract(channel, action, output, parent=None):
     rows=[]
@@ -185,13 +170,19 @@ def extract(channel, action, output, parent=None):
         def _num(*keys):
             for k in keys:
                 v = row.get(k)
-                if isinstance(v, int) and v >= 0:
+                if v is None:
+                    stats = row.get("statistics") or row.get("stats")
+                    if isinstance(stats, dict):
+                        v = stats.get(k)
+                if isinstance(v, str) and v.isascii() and v.isdigit() and len(v) <= 18:
+                    v = int(v)
+                if type(v) is int and v >= 0:
                     return v
             return 0
         item=evidence(channel,external or url,url,words,title=str(row.get("title") or (parent or {}).get("title") or "")[:240],
                       published=row.get("created_utc") or row.get("createdUtc") or row.get("publishedAt") or row.get("create_time") or row.get("postedAt"),
                       context=str(row.get("subreddit") or row.get("channelTitle") or "")[:160],
-                      discussion=_num("num_comments","numComments","commentCount","comments"),
+                      discussion=_num("num_comments","numComments","commentCount","comment_count","comments"),
                       source=(parent or {}).get("source") or url.split("#")[0].split("&t=")[0])
         if item: results[item["id"]]=item
         if len(results)>=20: break
