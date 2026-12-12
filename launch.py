@@ -53,7 +53,11 @@ async def guard(request: Request, call_next):
         return JSONResponse({"error": "已拦截跨站请求。"}, status_code=403)
     if request.url.path.startswith("/api/") and request.headers.get("x-session-token") != TOKEN:
         return JSONResponse({"error": "会话令牌无效，请从启动器重新打开工作台。"}, status_code=403)
-    return await call_next(request)
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        # 本地界面迭代频繁，禁用缓存，避免浏览器沿用旧 JS/CSS 导致界面行为异常。
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
 
 
 def run(fn, *args):
