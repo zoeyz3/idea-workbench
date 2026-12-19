@@ -22,13 +22,15 @@ def free_price(price):
     return isinstance(price,dict) and price.get("type") in ("PER_CALL","PER_RESULT") and zero(price.get("amount")) and (
         price.get("flatFee") is None or zero(price["flatFee"])) and not any(price.get(k) for k in ("tiers","variants"))
 
-def make_input(detail, action, keyword, parent):
+def make_input(detail, action, keyword, parent, extra=None):
     schema = detail.get("input") or {"body":detail.get("inputSchema") or {}}
     known = {"q":keyword,"query":keyword,"keyword":keyword,"keywords":keyword,"search":keyword,
              "searchquery":keyword,"searchterm":keyword,"searchterms":[keyword],
              "limit":5,"maxresults":5,"maxitems":5,"count":5}
+    if extra:
+        known.update(extra)
     if parent:
-        known.update({k:parent["url"] for k in ("url","link","posturl","videourl","permalink")})
+        known.update({k:parent["url"] for k in ("url","link","posturl","videourl","permalink","video","post")})
         known.update({k:parent["external"] for k in ("id","postid","videoid","awemeid","submissionid")})
     result = {}
     meaningful = False
@@ -63,47 +65,74 @@ class Client:
     def __init__(self, token, log):
         self.token = token
         self.log = log
-        self.providers = {}
-
-    def provider(self, channel, action):
-        endpoint=f"/free/{channel}/{action}"
-        if endpoint not in self.providers:
-            data = request_json(HOST,"/v1/discover",self.token,{"query":f"{channel} {action} free","limit":10})
-            for row in data.get("results",[]):
-                for option in [row,*(row.get("alternatives") or [])]:
-                    if option.get("endpoint") == endpoint and row.get("provider"):
-                        self.providers[endpoint] = row["provider"]
-                        break
-        if endpoint not in self.providers:
-            raise Problem(f"该账户的工具目录未返回 {endpoint}。")
-        return self.providers[endpoint],endpoint
-
-    def run(self, channel, action, keyword, parent=None):
-        if channel not in CHANNELS or action not in ("search","comments","transcript"):
-            raise Problem("不支持该操作。")
-        provider,endpoint=self.provider(channel,action)
-        info = request_json(HOST,"/v1/inspect",self.token,{"provider":provider,"endpoint":endpoint})
-        if not free_price(info.get("price")):
-            raise Problem(f"未能确认 {endpoint} 单价为零，已停止。")
-        args=make_input(info,action,keyword,parent)
-        note={"endpoint":endpoint,"query":keyword if not parent else "", "state":"提交中"}
+    def _submit(self, endpoint, provider, args, keyword, parent, extra=None):
+        """提交任务、轮询到结束并记录，返回原始结果。"""
+        note = {"endpoint": endpoint, "query": keyword if not parent else "", "state": "提交中"}
+        if extra:
+            note.update(extra)
         self.log(note)
-        result=request_json(HOST,"/v1/run",self.token,{"provider":provider,"endpoint":endpoint,"input":args})
-        runid=result.get("runId") or result.get("id")
+        result = request_json(HOST, "/v1/run", self.token, {"provider": provider, "endpoint": endpoint, "input": args, "maxCost": 0})
+        runid = result.get("runId") or result.get("id")
         if runid:
-            note.update(runId=runid,state="等待结果")
+            note.update(runId=runid, state="等待结果")
             self.log(note)
-        deadline = time.monotonic()+110
-        while result.get("status") not in ("COMPLETED","SUCCEEDED","FAILED","BLOCKED","TIMED_OUT","CANCELLED","CANCELED") and result.get("output") is None:
-            if not runid or time.monotonic()>deadline:
+        deadline = time.monotonic() + 110
+        while result.get("status") not in ("COMPLETED", "SUCCEEDED", "FAILED", "BLOCKED", "TIMED_OUT", "CANCELLED", "CANCELED") and result.get("output") is None:
+            if not runid or time.monotonic() > deadline:
                 raise Problem("供应商尚未结束或未提供运行号。请保留记录并核对原任务。")
             time.sleep(2)
-            result=request_json(HOST,"/v1/runs/"+quote(str(runid),safe=""),self.token)
-        note.update(state=result.get("status") or "已返回",cost=result.get("cost"))
+            result = request_json(HOST, "/v1/runs/" + quote(str(runid), safe=""), self.token)
+        note.update(state=result.get("status") or "已返回", cost=result.get("cost"))
         self.log(note)
-        if result.get("status") in ("FAILED","BLOCKED","TIMED_OUT","CANCELLED","CANCELED") or (result.get("providerResponse") or {}).get("httpStatus",200)>=400:
+        if result.get("status") in ("FAILED", "BLOCKED", "TIMED_OUT", "CANCELLED", "CANCELED") or (result.get("providerResponse") or {}).get("httpStatus", 200) >= 400:
             raise Problem("上游任务失败或额度受限，请查看本轮记录。")
-        return extract(channel,action,result.get("output"),parent)
+        return result
+
+    def run(self, channel, action, keyword, parent=None):
+        if channel == "reddit" and action == "hot":
+            if keyword not in CONFIG.get("reddit_subreddits", []):
+                raise Problem("未配置该热门版块。")
+            action = "subreddit-posts"
+        elif channel not in CHANNELS or action not in ("search", "comments", "transcript"):
+            raise Problem("不支持该操作。")
+        if channel == "reddit" and action == "search":
+            return self._reddit_search(keyword)
+        provider, endpoint = "sft", f"/free/{channel}/{action}"
+        info = request_json(HOST, "/v1/inspect", self.token, {"provider": provider, "endpoint": endpoint})
+        if not free_price(info.get("price")):
+            raise Problem(f"未能确认 {endpoint} 单价为零，已停止。")
+        args = make_input(info, action, keyword, parent, {"subreddit":keyword,"sort":"hot"} if action=="subreddit-posts" else None)
+        result = self._submit(endpoint, provider, args, keyword, parent)
+        return extract(channel, "search" if action=="subreddit-posts" else action, result.get("output"), parent)
+
+    def _reddit_search(self, keyword):
+        """reddit 关键词搜索：全时段精确搜索，无匹配时改用更短关键词重试。
+
+        上游约定：帖子需包含查询的每个词（常见词不计数、OR 不扩宽），且默认只查过去一个月，
+        因此放宽到 all-time，并把过长查询精简为前 3 个词，避免「词太多→无匹配」。
+        """
+        info = request_json(HOST, "/v1/inspect", self.token, {"provider": "sft", "endpoint": "/free/reddit/search"})
+        if not free_price(info.get("price")):
+            raise Problem("未能确认 /free/reddit/search 单价为零，已停止。")
+        words = [w for w in keyword.split() if w.strip()]
+        queries = [keyword]
+        if len(words) > 3:
+            shorter = " ".join(words[:3])
+            if shorter != keyword:
+                queries.append(shorter)
+        last = None
+        for q in queries:
+            try:
+                args = make_input(info, "search", q, None, {"postedwithin": "all-time"})
+                result = self._submit("/free/reddit/search", "sft", args, q, None)
+                items = extract("reddit", "search", result.get("output"))
+                if items:
+                    return items
+            except Problem as err:
+                last = err
+        if last is not None:
+            raise last
+        raise Problem("Reddit 搜索无结果，可换个更短的关键词再试。")
 
 def extract(channel, action, output, parent=None):
     rows=[]
@@ -138,10 +167,22 @@ def extract(channel, action, output, parent=None):
         start=row.get("start") or row.get("startTime")
         if action=="transcript" and channel=="youtube" and isinstance(start,(int,float)) and start>=0:
             url+=("&" if "?" in url else "?")+"t="+str(int(start))
+        def _num(*keys):
+            for k in keys:
+                v = row.get(k)
+                if v is None:
+                    stats = row.get("statistics") or row.get("stats")
+                    if isinstance(stats, dict):
+                        v = stats.get(k)
+                if isinstance(v, str) and v.isascii() and v.isdigit() and len(v) <= 18:
+                    v = int(v)
+                if type(v) is int and v >= 0:
+                    return v
+            return 0
         item=evidence(channel,external or url,url,words,title=str(row.get("title") or (parent or {}).get("title") or "")[:240],
-                      published=row.get("created_utc") or row.get("publishedAt") or row.get("create_time"),
+                      published=row.get("created_utc") or row.get("createdUtc") or row.get("publishedAt") or row.get("create_time") or row.get("postedAt"),
                       context=str(row.get("subreddit") or row.get("channelTitle") or "")[:160],
-                      discussion=row.get("num_comments") or row.get("commentCount") or 0,
+                      discussion=_num("num_comments","numComments","commentCount","comment_count","comments"),
                       source=(parent or {}).get("source") or url.split("#")[0].split("&t=")[0])
         if item: results[item["id"]]=item
         if len(results)>=20: break

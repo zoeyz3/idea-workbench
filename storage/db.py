@@ -4,7 +4,7 @@ import shutil
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from appkit import now, Problem, https
 
@@ -24,7 +24,7 @@ def db():
 def _version(c):
     return c.execute("PRAGMA user_version").fetchone()[0]
 
-def init():
+def init(*, recover=True):
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = DATA / "workbench.sqlite3"
     if target.exists():
@@ -45,6 +45,8 @@ def init():
         CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, data TEXT NOT NULL);
         PRAGMA user_version=1;
         """)
+        if not recover:  # Another process may still own these runs.
+            return
         for row in c.execute("SELECT id,data FROM runs").fetchall():
             run = json.loads(row["data"])
             if run["state"] in ("running","queued"):
@@ -71,13 +73,16 @@ def add_evidence(items):
                       [(e["id"], json.dumps(e,ensure_ascii=False)) for e in items])
 
 def evidence_map(ids):
+    ids = list(dict.fromkeys(ids))
+    found = {}
     with db() as c:
-        found = {}
-        for i in dict.fromkeys(ids):
-            row = c.execute("SELECT data FROM evidence WHERE id=?",(i,)).fetchone()
-            if row:
-                found[i] = json.loads(row[0])
-        return found
+        for start in range(0, len(ids), 500):
+            batch = ids[start:start + 500]
+            slots = ",".join("?" for _ in batch)
+            for row in c.execute(f"SELECT id,data FROM evidence WHERE id IN ({slots})",batch):
+                found[row["id"]] = json.loads(row["data"])
+    return {i:found[i] for i in ids if i in found}
+
 
 def put(c, rec):
     c.execute("""INSERT INTO records VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
@@ -128,6 +133,18 @@ def calls_today():
             if str(run.get("started", ""))[:10] != today:
                 continue
             total += sum(1 for step in run.get("steps", []) if step.get("state") == "提交中")
+    return total
+
+
+def calls_past_hour():
+    """统计过去 60 分钟已向上游提交的调用次数（本地近似，供额度展示）。"""
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")
+    total = 0
+    with db() as c:
+        for row in c.execute("SELECT data FROM runs"):
+            run = json.loads(row["data"])
+            total += sum(1 for step in run.get("steps", [])
+                         if step.get("state") == "提交中" and str(step.get("at") or "") >= cutoff)
     return total
 
 def backup():
