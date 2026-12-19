@@ -16,7 +16,7 @@ def call(system, content, limit):
     if not token:
         raise Problem("请先在接口设置中保存模型密钥。")
     result = request_json(settings["base"],"/chat/completions",token,{
-        "model":model_settings()["name"], "response_format":{"type":"json_object"}, "max_tokens":limit,
+        "model":settings["name"], "response_format":{"type":"json_object"}, "max_tokens":limit,
         "messages":[{"role":"system","content":system},{"role":"user","content":json.dumps(content,ensure_ascii=False)}]})
     try:
         data = json.loads(result["choices"][0]["message"]["content"])
@@ -95,7 +95,14 @@ def signals(topic, items, cap=6):
 
 def model_settings():
     file = db.DATA / "model.json"
-    return json.loads(file.read_text()) if file.exists() else {"base":HOSTS[MODEL["provider"]]+"/v1","name":MODEL["name"]}
+    try:
+        data = json.loads(file.read_text()) if file.exists() else {"base":HOSTS[MODEL["provider"]]+"/v1","name":MODEL["name"]}
+        if (isinstance(data, dict) and data.get("base") in [host+"/v1" for host in HOSTS.values()]
+                and isinstance(data.get("name"), str) and data["name"].strip()):
+            return {"base":data["base"], "name":data["name"]}
+    except (OSError, ValueError):
+        pass
+    raise Problem("模型配置无效，请检查账号所属供应商与模型 ID。")
 
 def card_analysis(title, dimension, question, rows, evidence):
     materials = [{k:e.get(k) for k in ("id","platform","quote","title","published","context")} for e in evidence.values()]

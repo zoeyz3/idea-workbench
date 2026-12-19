@@ -136,7 +136,15 @@ def update(p):
     else: raise Problem("未知操作。")
     v.update(v=old["v"]+1,created=now(),changed=list(labels) if op=="initial" else [sec],note={"dimension":"新增卡片","edit":"修改结论","remove":"删除结论","rename":"修改名称","initial":"首轮收集","official":"补录资料","collect":"定向补查","reanalyze":"已有证据重算"}[op])
     data["versions"].append(v)
-    return flow._save(rec)
+    # An Agent and the Mac app may edit the same idea during a network request.
+    import json
+    with db.db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        current = c.execute("SELECT data FROM records WHERE id=?",(rec["id"],)).fetchone()
+        if not current or json.loads(current[0])["versions"][-1]["v"] != old["v"]:
+            raise Problem("草稿在操作期间发生了变化，已保留较新版本。")
+        db.put(c,rec)
+    return rec
 
 
 def enrich(rec,v,sec,p):

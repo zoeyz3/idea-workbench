@@ -24,7 +24,7 @@ def db():
 def _version(c):
     return c.execute("PRAGMA user_version").fetchone()[0]
 
-def init():
+def init(*, recover=True):
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = DATA / "workbench.sqlite3"
     if target.exists():
@@ -45,6 +45,8 @@ def init():
         CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, data TEXT NOT NULL);
         PRAGMA user_version=1;
         """)
+        if not recover:  # Another process may still own these runs.
+            return
         for row in c.execute("SELECT id,data FROM runs").fetchall():
             run = json.loads(row["data"])
             if run["state"] in ("running","queued"):

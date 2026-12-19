@@ -99,7 +99,7 @@ def _guard():
 
 def _call(run, client, channel, action, keyword, parent=None):
     """提交一次上游调用；相同请求在去重窗口内直接复用，避免连点烧额度。"""
-    cache_key = (channel, action, keyword, (parent or {}).get("url") or "")
+    cache_key = (str(db.DATA), channel, action, keyword, (parent or {}).get("url") or "")
     stamp = time.monotonic()
     with _CACHE_LOCK:
         for k in [k for k, (t, _) in _CACHE.items() if stamp-t >= DEDUPE_SECONDS]:
@@ -287,7 +287,13 @@ def radar(topic, lens="all", raw=False, hot_index=None):
     run = _begin("radar", topic, "")
     try:
         plan = _plan("radar")
-        pairs = ([(ch, hot_sub) for ch in CHANNELS] if popular else _pairs(topic, [lens]))[:int(plan.get("search") or 0)]
+        if popular:
+            pairs = [(ch, hot_sub) for ch in CHANNELS]
+        elif raw:  # Raw mode must not invoke a model, even for translation.
+            pairs = [(ch, _phrase(ch, topic, lens)) for ch in CHANNELS]
+        else:
+            pairs = _pairs(topic, [lens])
+        pairs = pairs[:int(plan.get("search") or 0)]
         phrases = [phrase for _, phrase in pairs]
         run["queries"] = phrases
         db.write_run(run)
@@ -304,7 +310,7 @@ def radar(topic, lens="all", raw=False, hot_index=None):
                 raise Problem("这个主题暂未找到符合热度条件的材料，可点「换一批」。")
             _finish(run, "empty", "本轮没有找到可用的原话。")
             raise Problem("本轮没有找到可用的原话。可换个说法或视角再试。")
-        model_ready = bool(key("model"))
+        model_ready = not raw and bool(key("model"))
         result = None
         reason = "仅抓取原话。" if raw else "尚未配置模型。"
         if not raw and model_ready:

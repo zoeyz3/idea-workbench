@@ -71,7 +71,7 @@ class Client:
         if extra:
             note.update(extra)
         self.log(note)
-        result = request_json(HOST, "/v1/run", self.token, {"provider": provider, "endpoint": endpoint, "input": args})
+        result = request_json(HOST, "/v1/run", self.token, {"provider": provider, "endpoint": endpoint, "input": args, "maxCost": 0})
         runid = result.get("runId") or result.get("id")
         if runid:
             note.update(runId=runid, state="等待结果")
