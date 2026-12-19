@@ -13,7 +13,7 @@
   <a href="https://github.com/zoeyz3/idea-workbench/releases/tag/v0.3.1">v0.3.1</a> · Apple 芯片（M 系列） · macOS 13 及以上 · 约 17 MB
 </p>
 
-![灵感工作台的找灵感首页，中央是「翻看游戏推荐，却被挂件种了草」卡片，右侧显示观众询问 Switch 小挂件的评论意译](docs/screenshots/discover.webp)
+![找灵感首页抽卡演示：点「再抽一张」，灵感卡翻面，从观众追问的原话里抽出新灵感](docs/screenshots/discover.gif)
 
 <p align="center">
   <a href="#安装桌面版">安装桌面版</a>　·　<a href="#接入自己的-agent">接入自己的 Agent</a>　·　<a href="#自己配置-api">自己配置 API</a>　·　<a href="#常见问题">常见问题</a>
@@ -26,7 +26,7 @@
 <table>
 <tr>
 <td width="43%" valign="middle">
-<img src="docs/screenshots/evidence.webp" alt="现象依据面板，展示 TikTok 原视频入口、采集日期、评论原文和中文意译">
+<img src="docs/screenshots/evidence.gif" alt="点开看依据，右侧滑出现象依据面板，滚动查看原视频入口、采集日期、评论原文和中文意译">
 </td>
 <td width="57%" valign="middle">
 <h3>“等等，那个 Switch 小挂件是什么？我也想要一个。”</h3>
@@ -41,7 +41,7 @@
 
 点 **去磨想法**，把选中的卡带到四格白板。先看大家遇到了什么、现有办法够不够用，再找反面声音，决定先试哪一步。每一格都能单独 **深挖**。
 
-![同一张挂件卡进入磨想法白板，四格依次记录真实痛感与现行做法、现有方案与竞品、冷水与反面声音、切入假设](docs/screenshots/board.webp)
+![同一张挂件卡点「去磨想法」进入四格白板，依次记录真实痛感与现行做法、现有方案与竞品、冷水与反面声音、切入假设，点「深挖」展开详情](docs/screenshots/board.gif)
 
 有人问链接，也许只是觉得挂件可爱。可以先在 **冷水与反面声音** 这一格追问「买过的人怎么说？玩久了会不会硌手？」再决定要不要拍长测评。
 
