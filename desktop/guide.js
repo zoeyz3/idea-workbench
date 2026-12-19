@@ -1,5 +1,4 @@
 // Local CLI verification is a one-time receipt, never a grant of permission.
-const cliPath='"$HOME/.local/bin/idea"'
 let probeTimer, guideGeneration=0, guideCopy=[]
 function agentSnippet(i,title,text){
  guideCopy[i]=text
@@ -24,6 +23,7 @@ async function agentGuide(){
  panelHtml('Agent 接入','<div id="agentBody"><p id="nativeMessage">正在生成本机测试命令…</p></div>')
  const body=$('#agentBody'),start=await native('agent_start')
  if(!body.isConnected||!panel.open||generation!==guideGeneration)return
+ const cliPath=profile.cli
  const base=cliPath+' --account '+profile.account+' --json'
  const check=base+' agent check '+start.code
  const test='请在我的 Mac 上只执行下面这一条命令，返回执行结果。无需查看我的档案、读取密钥或调用外部服务。若无法执行本机终端命令，请直接说明。\n'+check
@@ -42,8 +42,7 @@ async function agentGuide(){
  <details><summary>长期使用 · 复制给 Agent 的操作说明</summary>${agentSnippet(2,'操作说明',instructions)}</details>
  <details><summary>没有收到回执？</summary>
  <p>确认 Agent 正在本机运行，且可执行该命令、读写当前账号的工作台目录。窗口保持打开，切换账号或测试码过期后请重新生成。</p>
- <p>如果找不到 idea，试用应用内置的完整路径。应用移到其他位置后路径也要相应修改。</p>
- ${agentSnippet(3,'备用命令',check.replace(cliPath,'"$HOME/Applications/灵感工作台.app/Contents/Resources/engine/idea"'))}</details>
+ <p>指令会使用当前应用内置的命令。若刚移动过应用，请先退出，从「应用程序」重新打开，再复制新指令。</p></details>
  <p class="hint">收到回执仅表明命令能访问当前账号，不会建立常驻连接或授予新权限。测试不调用模型。使用自己的 Agent 时，费用和数据处理方式取决于该 Agent。</p>
  <p id="nativeMessage" role="status"></p>`
  const target=$('#probe')
@@ -98,7 +97,7 @@ async function agentTask(kind,i){
  if(!await macFlush())return
  const draft=kind==='search'?null:active()
  if(draft&&!draft.uid)throw Error('请先给想法起个名字。')
- const base=cliPath+' --account '+profile.account+' --json'
+ const base=profile.cli+' --account '+profile.account+' --json'
  const title=draft?kind==='deep'?dimensions[i][0]:'四格调研':'让 Agent 搜灵感'
  panelHtml(title,`<div id="agentBody"><p>复制任务给这台 Mac 上的 Agent。它可以用自己的搜索工具，工作台不会调用 API。</p>
    ${draft?'<h3>'+safe(draft.title)+'</h3>':''}

@@ -6,19 +6,21 @@
 
 | 入口 | 用途 | 数据来源 |
 | --- | --- | --- |
-| [主分支本地应用](../启动工作台.command) | 在 Mac 上运行「找灵感、磨想法、灵感池」 | Monid 检索、模型分析和本机 SQLite 档案 |
-| [粉银镭射交互原型](视觉改版原型/原型-粉银镭射.html) | 试用抽卡、查看原文、收藏和双卡创作 | HTML 内置的历史样本与浏览器本地存储 |
-| [卡片工作台改版 · PR #4](https://github.com/zoeyz3/idea-workbench/pull/4) | 查看卡片级草稿、归档、恢复及多渠道检索调整 | 以 PR 中的实现和合并状态为准 |
+| [Mac 桌面版](../README.md#安装桌面版) | 下载并安装 DMG，打开本机工作台 | 自己的 Agent 或自配 API，档案保存在本机 |
+| [浏览器版](../启动工作台.command) | 在 Mac 上启动本地网页服务 | Monid、模型服务和本机 SQLite 档案 |
 | [初代单页版](历史版本/初代单页版.html) | 回看早期设计，原文件名为 `agent (1).html` | 旧版浏览器存储和外部服务，仅供归档参考 |
 
-原型和本地应用各自保存数据。原型里收藏的卡片不会自动出现在本地应用的灵感池中。
+浏览器本地存储中的历史收藏不会自动迁移到桌面版。
 
 ## 修改主分支
 
 | 想调整的部分 | 从这里开始 |
 | --- | --- |
-| 启动、浏览器访问和接口路由 | [启动脚本](../启动工作台.command) · [服务入口](../launch.py) |
-| 页面布局、样式和交互 | [页面](../ui/index.html) · [样式](../ui/app.css) · [交互](../ui/app.js) · [内置示例](../ui/example.json) |
+| 桌面应用和安装包 | [构建说明](../DESKTOP.md) · [Mac 窗口](../desktop/main.swift) · [打包脚本](../desktop/dmg.py) |
+| 接入和账号 | [设置面板](../desktop/access.js) · [Agent 接入](../desktop/guide.js) · [CLI](../cli.py) |
+| 桌面版卡片与四格 | [卡片](../mvp/app.js) · [四格](../mvp/board.js) · [本机交互](../desktop/frontend.js) |
+| 浏览器版启动与接口路由 | [启动脚本](../启动工作台.command) · [服务入口](../launch.py) |
+| 浏览器版布局、样式和交互 | [页面](../ui/index.html) · [样式](../ui/app.css) · [交互](../ui/app.js) · [内置示例](../ui/example.json) |
 | 检索渠道、调用预算和模型选择 | [检索配置](../config/research.json) |
 | Monid 请求与平台字段映射 | [数据源适配](../providers/monid.py) |
 | 检索、样本筛选和独立来源计数 | [调研流程](../research/flow.py) · [筛选规则](../research/filter.py) · [来源计数](../research/sources.py) |

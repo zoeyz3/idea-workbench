@@ -2,7 +2,14 @@
 
 [让自己的 Agent 接入工作台](AGENT_GUIDE.md) · 在桌面版按 ⌘⇧A 进行本机测试。
 
-在终端运行 `idea`。命令结束后进程退出，无需启动网页或常驻服务。输入 `idea --help` 可看全部命令。
+[安装桌面版](README.md#安装桌面版)后，Agent 指引会自动使用应用内置的命令。想手动跟着本文操作，可以在新终端中运行下面两行，为当前会话设置 `idea` 命令。自定义安装位置时请相应替换应用路径。
+
+```sh
+alias idea='"/Applications/灵感工作台.app/Contents/Resources/engine/idea"'
+idea --help
+```
+
+每条命令结束后进程退出，无需启动网页或常驻服务。
 
 ## 第一次使用
 
@@ -82,12 +89,12 @@ idea --account studio --json list
 
 主目录在 `~/Library/Application Support/IdeaWorkbench/`，其他账号的数据在 `accounts/账号名/`。资料库本身是本机 SQLite 文件，未提供额外的数据库加密。建议避免两个窗口同时编辑同一份草稿。
 
-## 在另一台 Mac 安装
+## 可选 · 从源码运行 CLI
 
 保留整个仓库目录，包含 mvp 数据文件。在仓库根目录、使用 Python 3.12 运行以下命令。
 
 ```sh
-python3 -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ./idea demo
 mkdir -p "$HOME/.local/bin"

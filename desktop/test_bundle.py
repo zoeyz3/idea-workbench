@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import sys
 import subprocess
+import shlex
 import json
 from tempfile import TemporaryDirectory
 
@@ -24,6 +25,11 @@ def verify(exe):
             try:
                 boot=call("boot")
                 assert not boot["projects"] and boot["profile"]["mode"]=="agent"
+                command=shlex.split(boot["profile"]["cli"].replace('"$HOME"',shlex.quote(home)))
+                assert len(command)==1 and Path(command[0]).samefile(exe)
+                example=shlex.split(run("agent")["offline"][0].replace('"$HOME"',shlex.quote(home)))
+                assert example==command+["--account","default","--json","demo"]
+                assert json.loads(subprocess.check_output(example,env=env,timeout=15))["data"]["sample"]
                 assert "keys" not in run("account","status")
                 assert "Agent" in run("search","test",error=True)["error"]
                 assert call("configure",name="default",mode="api",model="test")

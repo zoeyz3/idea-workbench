@@ -1,7 +1,8 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h:h}"
-out=${BUILD_DIR:-/private/tmp/idea-macbuild-19}
+out=${BUILD_DIR:-"${TMPDIR:-/tmp}/idea-workbench-build"}
+export BUILD_DIR="$out"
 mkdir -p "$out/swift-cache" "$out/Workbench.iconset"
 if [[ "${1:-}" != "--ui-only" ]]; then
   ./desktop/package-engine.sh

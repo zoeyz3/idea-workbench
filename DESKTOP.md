@@ -2,7 +2,7 @@
 
 [让自己的 Agent 接入工作台](AGENT_GUIDE.md) · 在桌面版按 ⌘⇧A 进行本机测试。
 
-双击用户「应用程序」目录里的 **灵感工作台.app**，或在终端运行 `idea open`。应用内置运行环境，不需要开浏览器、启动服务器或保持终端运行。
+[下载并安装 DMG](README.md#安装桌面版)，双击「应用程序」里的 **灵感工作台.app**。应用内置运行环境，不需要开浏览器、启动服务器或保持终端运行。
 
 ## 第一次用
 
@@ -16,7 +16,7 @@
 
 ## 让 Agent 接手
 
-在可以执行本机命令的 Agent 中，可以直接说下面这段话。
+先按 ⌘⇧A，复制指引中的长期使用说明给 Agent。下文用 `idea` 代表它里面的完整路径，手动运行可参照 [CLI 用法](CLI.md)。
 
 > 使用本机 idea CLI。先运行 idea --json list，按标题找出我的草稿，再用 idea --json show 编号 --sources 阅读来源。把反面证据整理到第三格，保留原有内容，用当前版本号防止覆盖。写完后用 idea open 编号把草稿打开给我看。只使用现有材料，不调用外部接口。
 
@@ -36,10 +36,34 @@ idea open 草稿ID
 
 - 默认资料库在 `~/Library/Application Support/IdeaWorkbench/workbench.sqlite3`，其他账号在同目录下的 `accounts/账号名`。Mac 应用和 CLI 共用资料库，密钥保存在 macOS 钥匙串。数据库为普通本地 SQLite 文件。
 - 原网页 MVP 的浏览器收藏、草稿和搜索记录未自动搬入桌面版。Web 与 Mac 界面的收藏不互相覆盖。
-- Agent 入口为 `~/.local/bin/idea`，指向 `~/Applications/灵感工作台.app/Contents/Resources/engine/idea`。需要固定应用的安装位置。当前为 Apple Silicon 本机签名的试用构建，未做 Apple 公证。
+- Agent 指令会使用实际安装路径，默认是 `/Applications/灵感工作台.app/Contents/Resources/engine/idea`。移动应用后请重新启动并复制指令。当前为 Apple Silicon 本机签名的试用构建，未做 Apple 公证。
 
 ## 开发验证
 
 在仓库根目录运行 `.venv/bin/python -m unittest test_agent test_cli test_desktop mvp.test_mvp`。测试使用临时库和模拟外部响应。Mac 端原生窗口为 AppKit 与 WKWebView，界面按需通过标准输入输出调用同一份 Python 引擎。没有本地监听端口。
 
-在 Apple Silicon Mac 上使用 Python 3.12、命令行开发工具和 requirements.txt 中的依赖。另装 PyInstaller 到虚拟环境或将 IDEA_BUILD_TOOLS 指向其安装路径。执行 `desktop/build.sh`，末行输出新的应用包路径。仅调整桌面前端时可复用已打包的引擎，运行 `desktop/build.sh --ui-only`。
+## 从源码构建
+
+使用 Apple 芯片 Mac、Python 3.12 和 [Apple 命令行工具](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)。在仓库根目录运行以下命令。
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt pyinstaller
+export BUILD_DIR="$(mktemp -d)"
+./desktop/build.sh
+```
+
+构建脚本最后一行会输出应用路径。可在访达用 ⌘⇧G 跳转到该路径所在的文件夹，把应用拖进「应用程序」。仅修改桌面前端时，在同一终端中运行 `./desktop/build.sh --ui-only` 可复用已有引擎。
+
+### 制作 DMG
+
+在支持 `diskutil image` 的打包机上继续操作。以下步骤已在 macOS 26 的 Apple 芯片 Mac 上验证。把第一行的路径换成上一步打印的完整路径。
+
+```sh
+app="/构建目录/release.XXXXXXXX/灵感工作台.app"
+.venv/bin/python desktop/test_bundle.py "$app/Contents/Resources/engine/idea"
+.venv/bin/python -m pip install dmgbuild==2.0.0
+.venv/bin/python desktop/dmg.py "$app"
+```
+
+安装包和同名 `.sha256` 校验文件生成在应用旁。发布前应挂载镜像、复制应用、推出镜像，再对副本运行同一份离线测试。

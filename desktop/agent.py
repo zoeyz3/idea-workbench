@@ -1,8 +1,11 @@
 """Local CLI handshake. A receipt checks the path to a profile, not the caller's identity."""
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
 import re
 import secrets
+import shlex
+import sys
 from appkit import Problem, now
 from desktop import store
 from providers.monid import CHANNELS, valid_source
@@ -91,13 +94,25 @@ def import_cards(stream):
     return rec
 
 
+def cli_path():
+    """Quote the running bundle's command, including installs outside /Applications."""
+    if not getattr(sys, "frozen", False):
+        return "idea"
+    path = Path(sys.executable).resolve()
+    home = Path.home()
+    if path.is_relative_to(home):
+        return '"$HOME"/' + shlex.quote(str(path.relative_to(home)))
+    return shlex.quote(str(path))
+
+
 def guide(name):
+    cmd = cli_path() + " --account " + shlex.quote(name)
     return {"account":name,"protocol":PROTOCOL,"transport":"local CLI",
-            "check":"idea --json agent check <应用显示的测试码>",
-            "offline":["idea --json demo","idea --json list","idea --json show ID --sources",
-                       "idea --json agent import < cards.json",
-                       "idea --json board 标题","idea --json edit ID --version N --section counter --text 整格内容",
-                       "idea open ID"],
+            "check":cmd+" --json agent check <应用显示的测试码>",
+            "offline":[cmd+" --json demo",cmd+" --json list",cmd+" --json show ID --sources",
+                       cmd+" --json agent import < cards.json",
+                       cmd+" --json board 标题",cmd+" --json edit ID --version N --section counter --text 整格内容",
+                       cmd+" open ID"],
             "import_format":{"title":"话题","cards":[{"text":"观察到的现象","pitch":"创作想法",
                 "sources":[{"url":"TikTok、YouTube 或 Reddit 的 HTTPS 原文链接","quote":"原文摘录"}]}]},
             "sections":["pain","alternatives","counter","hypotheses"],

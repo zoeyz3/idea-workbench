@@ -1,6 +1,8 @@
 # 灵感工作台 · Idea Workbench
 
-**Mac 桌面版 0.3.0**　从 TikTok、YouTube 和 Reddit 的视频、帖子与评论中找创作灵感。点开卡片核对原话，选中一个想法，用四格白板继续调研，写成短片脚本、游戏点子或作品草稿。
+**[下载 Mac 桌面版 0.3.1 · DMG](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg)**　Apple 芯片（M 系列） · macOS 13 及以上 · 约 17 MB · [发布说明](https://github.com/zoeyz3/idea-workbench/releases/tag/v0.3.1)
+
+从 TikTok、YouTube 和 Reddit 的视频、帖子与评论中找创作灵感。点开卡片核对原话，选中一个想法，用四格白板继续调研，写成短片脚本、游戏点子或作品草稿。
 
 [安装桌面版](#安装桌面版) · [接入自己的 Agent](#接入自己的-agent) · [自己配置 API](#自己配置-api) · [常见问题](#常见问题)
 
@@ -15,91 +17,28 @@
 
 ## 安装桌面版
 
-当前提供源码，尚未发布可直接下载的安装包。以下步骤会在本机生成并安装 `灵感工作台.app`。仓库根目录的 `启动工作台.command` 打开的是旧版浏览器界面。
+1. [下载灵感工作台 0.3.1（DMG）](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg)，双击下载好的文件。
+2. 把左侧的 **灵感工作台** 拖到右侧的 **Applications（应用程序）** 文件夹。复制完成后，在访达里推出安装镜像。
+3. 在访达按 `⌘⇧A` 打开「应用程序」，双击 **灵感工作台**。应用已内置运行环境和 Agent 工具，无需安装 Python、配置终端或启动浏览器。
 
-### 1. 准备 Mac
+> **首次打开**　此版本仅在本机签名，未经 Apple Developer ID 签名或公证。若 macOS 提示无法验证开发者，请先核对下载来源和[校验文件](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg.sha256)，确认信任后再参考 [Apple 的官方说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。若系统提示有恶意软件或文件损坏，请停止安装。
 
-- **Apple 芯片（M 系列），macOS 13 或更高版本**。可在苹果菜单的「关于本机」查看芯片和系统版本。
-- **Python 3.12**。打开「终端」运行 `python3.12 --version`。如果找不到命令，可从 [Python 官网](https://www.python.org/downloads/release/python-31210/) 下载 **macOS 64-bit universal2 installer**。安装后重新打开终端。
-- **Apple 命令行工具**。运行 `xcode-select -p`，看到路径即可。尚未安装时运行 `xcode-select --install`，按[苹果的安装说明](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)完成后再继续。
+**从旧版升级**　先退出旧版，再复制新版。以前安装在 `~/Applications` 的用户也可以把新版拖到原位置。请从刚安装的位置打开应用，避免误开旧版。替换应用会保留本机账号、密钥和草稿。
 
-### 2. 下载并安装
-
-把下面整段复制到「终端」运行，包括首尾的括号。首次安装需要联网下载源码和依赖。命令在临时目录中构建，遇到同名应用会停止，保留原应用。
-
-```sh
-(
-  set -e
-  app="$HOME/Applications/灵感工作台.app"
-  if [ -e "$app" ] || [ -L "$app" ]; then
-    echo "目标位置已有工作台，本次未覆盖。"
-    exit 1
-  fi
-
-  tmp="$(mktemp -d)"
-  cd "$tmp"
-  git clone --depth 1 --branch main https://github.com/zoeyz3/idea-workbench.git
-  cd idea-workbench
-  python3.12 -m venv .venv
-  .venv/bin/python -m pip install -r requirements.txt pyinstaller
-
-  export BUILD_DIR="$tmp/build"
-  export IDEA_BUILD_TOOLS="$PWD/.venv/lib/python3.12/site-packages"
-  ./desktop/build.sh
-  mkdir -p "$HOME/Applications"
-  ditto "$BUILD_DIR"/release.*/灵感工作台.app "$app"
-  codesign --verify --deep --strict "$app"
-  echo "安装完成：$app"
-)
-```
-
-### 3. 打开并试用
-
-看到「安装完成」后，在访达按 `⌘⇧G`，输入 `~/Applications`，按回车，双击 **灵感工作台**。应用内置运行环境，可以关掉终端。当前版本在本机签名，未做 Apple 公证。
-
-第一次可以在顶部搜索「相机」，找到「相机越好，越难好好聚会？」这张卡。点 **看依据** 核对原文，再点 **去磨想法**。四格分别记录真实痛感与现行做法、现有方案与竞品、反面声音和切入假设。点任意一格的 **深挖** 可以单独追问。
+**第一次试用**　在顶部搜索「相机」，找到「相机越好，越难好好聚会？」这张卡。点 **看依据** 核对原文，再点 **去磨想法**。四格分别记录真实痛感与现行做法、现有方案与竞品、反面声音和切入假设。点任意一格的 **深挖** 可以单独追问。
 
 ## 接入自己的 Agent
 
-工作台内置名为 `idea` 的命令行工具（CLI）。Agent 通过它读取指定草稿、导入灵感卡或写回调研结果。只在云端聊天、无法运行本机命令的工具不能直接接入。要搜索新内容，Agent 还需要自己的联网搜索能力。
+你需要一个能在这台 Mac 上运行终端命令的 Agent，例如 Codex 本地会话。工作台会自动填入内置工具 `idea` 的路径，**无需手动创建命令行链接或填写 API 密钥**。要搜索新内容，Agent 还需要自己的联网搜索能力。
 
-### 1. 让 Agent 找到工作台
-
-首次接入时，在「终端」运行下面这段命令。它把应用内的工具链接到接入指引使用的 `~/.local/bin/idea`，无需修改 `PATH`。只使用 API 的用户可以跳过。
-
-```sh
-(
-  set -e
-  bin="$HOME/Applications/灵感工作台.app/Contents/Resources/engine/idea"
-  link="$HOME/.local/bin/idea"
-  mkdir -p "$HOME/.local/bin"
-  if [ ! -x "$bin" ]; then
-    echo "请先确认灵感工作台的安装位置。"
-    exit 1
-  fi
-  if [ ! -e "$link" ] && [ ! -L "$link" ]; then
-    ln -s "$bin" "$link"
-  fi
-  if [ "$link" -ef "$bin" ]; then
-    "$link" account status
-  else
-    echo "已有同名命令，未覆盖。请使用接入指引里的备用命令。"
-  fi
-)
-```
-
-看到账号、当前接入方式和本机资料目录，说明命令可用。请把应用保留在 `~/Applications`，移动后链接会失效。
-
-如果提示已有同名命令，先确认它的用途。可以把指引和任务中的 `"$HOME/.local/bin/idea"` 换成 `"$HOME/Applications/灵感工作台.app/Contents/Resources/engine/idea"`，直接使用应用内置工具。
-
-### 2. 发送一次测试指令
+### 1. 发送一次测试指令
 
 1. 在 **设置 → 接入方式** 选择 **接入自己的 Agent**。从 API 模式切回时，点 **使用自己的 Agent** 确认。
 2. 点 **查看接入指引**，或直接按 `⌘⇧A`。核对账号名，点第一步的 **复制**，把整段指令粘贴到本机 Agent 会话并发送。保持指引窗口打开。
 3. 回到工作台，看到 **测试通过 · 已收到本机命令** 即可。测试码 10 分钟内有效，只能用一次。测试只确认命令能到达本机账号，不会建立常驻连接或授予新权限。
 4. 从首页打开指引时，可复制第二步的 **试读公开样本**，先让 Agent 挑两条适合拍成短片的灵感。
 
-### 3. 试一次新话题
+### 2. 试一次新话题
 
 在 **找灵感 → 让 Agent 搜** 输入「为什么有人愿意用十年前的卡片机拍照」，也可以留空请 Agent 找近期热门话题。点 **复制**，把任务发给自己的 Agent。工作台不会自动发送任务。
 
@@ -109,7 +48,7 @@ Agent 导入后，关闭任务面板，按 `⌘L` 打开 **本机档案** 查看
 
 ## 自己配置 API
 
-想让工作台直接调用数据和模型服务时，打开 **设置 → 接入方式 → 自己配置 API**。这个方式无需安装 Agent 或设置命令行链接。
+想让工作台直接调用数据和模型服务时，打开 **设置 → 接入方式 → 自己配置 API**。此方式无需安装 Agent。
 
 ### 1. 选择账号和供应商
 
@@ -138,8 +77,8 @@ Agent 导入后，关闭任务面板，按 `⌘L` 打开 **本机档案** 查看
 ## 常见问题
 
 - **为什么首页搜不到新内容？** 顶部搜索框只搜已有灵感。要获取新资料，请按当前接入方式点 **让 Agent 搜** 或 **联网搜灵感**。
-- **Agent 没有回执？** 确认 Agent 能执行本机命令、当前账号一致且测试码未过期。点 **重新生成** 后重新发送。找不到命令时，展开 **没有收到回执？** 使用备用命令。
+- **Agent 没有回执？** 确认 Agent 能执行本机命令、当前账号一致且测试码未过期。点 **重新生成** 后重新发送。如果移动过应用，先退出并从安装位置重新打开，再复制新指令。
 - **怎么停用 API？** 在设置中选 **接入自己的 Agent → 使用自己的 Agent**。工作台停止调用自配 API，保留已有密钥和草稿。
 - **草稿在哪里？** 按 `⌘L` 查看本机档案。默认数据库是 `~/Library/Application Support/IdeaWorkbench/workbench.sqlite3`，其他账号在同目录的 `accounts/账号名/` 下。SQLite 文件未额外加密，请妥善保管。旧网页试用版保存在浏览器里的草稿不会自动迁移。
 
-[桌面版与开发说明](DESKTOP.md) · [网页版与历史版本](docs/README.md) · [粉银镭射交互原型](docs/视觉改版原型/原型-粉银镭射.html)
+[源码构建与桌面版说明](DESKTOP.md) · [命令行参考](CLI.md) · [版本与代码导航](docs/README.md)

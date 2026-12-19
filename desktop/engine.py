@@ -6,6 +6,9 @@ from pathlib import Path
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+elif Path("/etc/ssl/cert.pem").is_file():
+    # The build machine's Python.framework CA path need not exist on a user's Mac.
+    os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/cert.pem")
 from appkit import Problem
 import accounts
 import cli
@@ -22,7 +25,7 @@ def activate(name):
 
 
 def profile(name, keys=False):
-    return dict(**accounts.describe(name, check_keys=keys), accounts=accounts.names())
+    return dict(**accounts.describe(name, check_keys=keys), accounts=accounts.names(), cli=agent.cli_path())
 
 
 def sync_stamp():
