@@ -8,16 +8,19 @@
   <link rel="stylesheet" href="/app.css" />
 </head>
 <body>
+  <div class="bg" aria-hidden="true">
+    <div class="blob" style="width:520px;height:520px;background:#FF4FD8;left:-160px;top:120px"></div>
+    <div class="blob" style="width:560px;height:560px;background:#3D7BFF;right:-160px;top:-120px;animation-delay:-6s"></div>
+    <div class="blob" style="width:380px;height:380px;background:#7CFFB2;right:20%;bottom:-160px;opacity:.2;animation-delay:-11s"></div>
+    <div class="stars"></div>
+    <div class="floor"></div>
+    <svg class="spark" style="left:6%;top:24%;width:24px" viewBox="0 0 40 40"><path d="M20 0C21 14 26 19 40 20 26 21 21 26 20 40 19 26 14 21 0 20 14 19 19 14 20 0Z" fill="#fff"/></svg>
+    <svg class="spark" style="right:8%;top:60%;width:30px;animation-delay:-1.2s" viewBox="0 0 40 40"><path d="M20 0C21 14 26 19 40 20 26 21 21 26 20 40 19 26 14 21 0 20 14 19 19 14 20 0Z" fill="#C8FF00"/></svg>
+  </div>
+
   <header class="global-nav">
     <div class="global-nav-inner">
-      <div class="brand-wordmark">
-        <span class="brand-dot" aria-hidden="true">
-          <svg class="sf-icon" style="width:13px;height:13px;stroke:#FFF;stroke-width:2;" viewBox="0 0 24 24">
-            <path d="M12 3v3m0 12v3M3 12h3m12 0h3m-2.6-6.4-2.1 2.1M8.7 15.3l-2.1 2.1m0-10.8 2.1 2.1m6.6 6.6 2.1 2.1"/>
-          </svg>
-        </span>
-        <span>灵感工作台</span>
-      </div>
+      <div class="brand-wordmark"><span class="brand-name chrome-t">灵感工作台</span><span class="brand-tag">IDEA<br>GACHA</span></div>
 
       <nav class="segmented-nav" aria-label="主导航">
         <button class="seg-item" data-tab="radar">找灵感</button>

@@ -138,9 +138,52 @@ function searchPill(inputEl, extraSelect) {
   return box;
 }
 
+/* ---------- 闪卡：稀有度 / 卡名 / 镭射倾斜 ---------- */
+function heatCount(text) {
+  const m = String(text || "").match(/(\d[\d,.]*)\s*(万)?\s*(条评论|次播放|赞|upvotes?|comments?)/i);
+  if (!m) return 0;
+  return parseFloat(m[1].replace(/,/g, "")) * (m[2] ? 10000 : 1);
+}
+const rarityOf = (heat) => { const n = heatCount(heat); return n >= 300 ? "SSR" : n >= 100 ? "SR" : "R"; };
+function cardName(c, fallback) {
+  const t = String(c?.pitch || c?.text || fallback || "灵感").replace(/^(示例假设|示例)[:：]\s*/, "");
+  const head = t.split(/[，,。；;：:（(]/)[0].trim();
+  return head.length > 14 ? head.slice(0, 13) + "…" : head || "灵感";
+}
+function ago(e) {
+  const v = e?.published;
+  if (!v) return "";
+  const d = new Date(typeof v === "number" && v < 1e12 ? v * 1000 : v);
+  if (isNaN(d)) return "";
+  const h = (Date.now() - d) / 3600000;
+  return h < 1 ? "刚刚" : h < 24 ? Math.round(h) + "h" : h < 24 * 60 ? Math.round(h / 24) + "d" : d.toLocaleDateString();
+}
+function holo(cls, ...children) {
+  const card = el("div", "tcard " + cls, ...children, el("div", "foil"), el("div", "glare"));
+  return card;
+}
+document.addEventListener("mousemove", (ev) => {
+  const card = ev.target.closest?.(".tcard, .ccard");
+  document.querySelectorAll(".tilting").forEach((c) => { if (c !== card) { c.classList.remove("tilting"); c.style.transform = ""; } });
+  if (!card) return;
+  const r = card.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+  const k = card.classList.contains("ccard") ? .6 : 1;
+  card.classList.add("tilting");
+  card.style.transform = `rotateY(${(x - .5) * 22 * k}deg) rotateX(${(.5 - y) * 18 * k}deg)`;
+  for (const [n, v] of [["--px", x], ["--py", y], ["--gx", x], ["--gy", y]]) card.style.setProperty(n, v * 100 + "%");
+});
+function flash(node) {
+  const r = node.getBoundingClientRect(), f = el("div", "flash");
+  f.style.setProperty("--fx", r.left + r.width / 2 + "px");
+  f.style.setProperty("--fy", r.top + r.height / 2 + "px");
+  document.body.append(f);
+  setTimeout(() => f.remove(), 800);
+}
+let lastShown = "";
+
 function radar() {
   const d = currentDeck(), c = d?.cards[d.i], map = d?.b.evidence || {}, e = map[c?.refs[0]];
-  const q = input("搜索话题...", "text", S.search?.example ? "" : S.search?.query || "");
+  const q = input("输入话题，定向抽卡…", "text", S.search?.example ? "" : S.search?.query || "");
   q.className = "search-pill-input";
   const lens = select([["all", "综合"], ["complaints", "差评"], ["workaround", "手动流程"], ["bounty", "求推荐"]], S.lens || "all");
   lens.className = "persp-select";
@@ -148,66 +191,81 @@ function radar() {
   const go = btn("搜索", () => loadDeck(q.value.trim(), lens.value), "pill-btn pill-light pill-sm");
   q.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) go.click(); };
 
-  const left = el("div", "radar-left-controls", searchPill(q, lens));
+  const left = el("div", "radar-left-controls", searchPill(q, lens), go);
   if (S.search) left.append(btn((S.search.example ? "示例" : "搜索：" + S.search.query) + "  ×", () => { S.search = null; render(); }, "active-query-tag"));
-
-  const pager = el("div", "dot-pager", ...(d?.cards || []).map((_, i) => btn(String(i + 1), () => flip(i), "pager-dot " + (i === d.i ? "active" : ""))));
-  const right = el("div", "radar-right-controls", pager);
-  if (S.prev) right.append(btn("撤回", () => { S.hot = S.prev; S.prev = null; S.search = null; sessionStorage.hotBatch = S.hot.b.record.id; render(); }, "pill-btn pill-light pill-sm"));
-  right.append(btn("", () => loadDeck(), "pill-btn pill-white pill-sm", "换一批"));
-  right.lastChild.prepend(svg(ICON.refresh, 13.5));
-  right.lastChild.append(document.createTextNode(" 换一批"));
-
-  const toolbar = el("div", "radar-toolbar", left, right);
+  const toolbar = el("div", "radar-toolbar", left, el("span", "muted", "← → 翻卡"));
   main.replaceChildren(el("div", "radar-wrap", toolbar));
-
   const wrap = main.querySelector(".radar-wrap");
+
+  const redraw = () => loadDeck();
+  const undo = S.prev ? btn("撤回", () => { S.hot = S.prev; S.prev = null; S.search = null; sessionStorage.hotBatch = S.hot.b.record.id; render(); }, "pill-btn pill-light pill-sm") : null;
+  const again = btn("", redraw, "pill-btn pill-white pill-sm", "换一批");
+  again.append(svg(ICON.refresh, 13.5), document.createTextNode(" 再抽一次"));
+  const deckEl = el("div", "deck", el("div"), el("div"), el("div"));
+  deckEl.title = "换一批";
+  deckEl.onclick = () => redraw().catch((e2) => msg(e2.message));
+
   if (!c) {
     const ready = S.status.keys.monid;
-    wrap.append(el("div", "pool-empty-state", el("div", "empty-icon-circle", svg(ICON.search, 20)),
-      el("div", "", ready ? "热门灵感" : "尚未配置 Monid"),
-      el("div", "muted", ready ? "可点「换一批」获取热门讨论" : "右上角「设置」里填入 Monid API Key"),
-      el("div", "", btn("看示例", showExample, "pill-btn pill-light pill-sm"))));
+    wrap.append(el("div", "pool-empty-state", deckEl,
+      el("div", "", ready ? "卡池还空着" : "尚未配置 Monid"),
+      el("div", "muted", ready ? "点牌堆或「再抽一次」获取热门讨论" : "右上角「设置」里填入 Monid API Key"),
+      el("div", "actions", ready ? again : null, btn("看示例", showExample, "pill-btn pill-light pill-sm"))));
     return;
   }
 
-  if (d.b.record.data.raw_only) wrap.append(el("p", "muted", "本轮仅展示原话 · " + (d.b.record.data.analysis_note || "未生成分析")));
-  const eyebrow = el("div", "hero-eyebrow",
-    el("span", "channel-pill", el("span", "channel-indicator"), el("span", "", platform(e) + (e?.context ? " · " + e.context : ""))),
-    link(e));
-  const heat = d.b.record.data.coverage?.heat?.[e?.source];
-  if (heat) eyebrow.append(el("span", "muted", heat));
-  const quote = el("div", "hero-quote", e?.quote || "暂无摘录");
+  d.seen = d.seen || new Set();
+  d.seen.add(d.i);
+  const data = d.b.record.data;
+  if (data.raw_only) wrap.append(el("p", "raw-note", "本轮仅展示原话 · " + (data.analysis_note || "未生成分析")));
+  const heat = data.coverage?.heat?.[e?.source] || "";
+  const r = rarityOf(heat);
+  const key = (d.b.record.id || "ex") + ":" + d.i;
+
+  const quote = el("p", "", "“" + (e?.quote || "暂无摘录") + "”");
   (c.refs || []).forEach((id) => { const cte = cite(id, map); if (cte) quote.append(cte); });
-  const pods = el("div", "bento-pods-row");
-  for (const [v, l] of [[c.text, "痛点"], [c.pitch, "构想"]]) {
-    if (v) pods.append(el("div", "inset-pod", el("span", "pod-label", l), el("span", "pod-text", v)));
-  }
-  const footer = el("div", "hero-footer",
-    el("span", "query-echo", (d.b.record.data.queries || []).join(" · ") || ""),
-    d.example
-      ? el("span", "", "历史示例")
-      : actions(btn("收藏", () => saveDialog(d.b, d.i), "pill-btn pill-light pill-sm"), btn("去磨想法 →", goCard, "pill-btn pill-dark pill-sm")));
-  const hero = el("article", "hero-card", eyebrow, quote, pods, footer);
-  hero.draggable = !d.example;
-  hero.ondragstart = (ev) => ev.dataTransfer.setData("text/plain", "idea:" + d.b.record.id + ":" + d.i);
+  const skills = [];
+  if (c.text) skills.push(el("div", "t-skill", el("div", "k", el("span", "", "⚔ 痛点")), el("p", "", c.text)));
+  if (c.pitch) skills.push(el("div", "t-skill idea", el("div", "k", el("span", "", "✦ 构想")), el("p", "", c.pitch)));
+  const typeLine = el("div", "t-type", el("span", "", [platform(e), e?.context, ago(e)].filter(Boolean).join(" · ").toUpperCase()), link(e));
+  const stats = el("div", "t-stats", el("span", "", "🔥 " + (heatCount(heat) || "—")), el("span", "", "🧾 证据 " + (c.refs || []).length), el("span", "", "# " + ((data.queries || [])[0] || d.query || "热门")));
+  const card = holo("r-" + r + (lastShown !== key ? " reveal" : ""),
+    el("div", "tin", el("div", "t-top", el("span", "t-name", cardName(c, d.b.record.title)), el("span", "t-rare", r)), typeLine, el("div", "t-art", quote), ...skills, stats));
+  lastShown = key;
+  card.draggable = !d.example;
+  card.ondragstart = (ev) => { card.style.transform = ""; ev.dataTransfer.setData("text/plain", "idea:" + d.b.record.id + ":" + d.i); setTimeout(() => card.classList.add("is-dragging"), 0); };
+  card.ondragend = () => card.classList.remove("is-dragging");
 
-  const drop = el("div", "airdrop-zone", el("div", "airdrop-icon-ring", svg(ICON.send, 18)), el("span", "airdrop-label", "拖入磨想法"));
-  if (!d.example) {
-    drop.onclick = () => goCard();
-    drop.ondragover = (ev) => { ev.preventDefault(); drop.classList.add("drag-over"); };
-    drop.ondragleave = () => drop.classList.remove("drag-over");
-    drop.ondrop = (ev) => { ev.preventDefault(); drop.classList.remove("drag-over"); if (ev.dataTransfer.getData("text/plain") === "idea:" + d.b.record.id + ":" + d.i) goCard().catch((e2) => msg(e2.message)); };
-  }
-
-  const prev = btn("", () => flip(d.i - 1), "glass-arrow-btn", "上一张 ←");
-  prev.append(svg(ICON.chevL));
-  const next = btn("", () => flip(d.i + 1), "glass-arrow-btn", "下一张 →");
-  next.append(svg(ICON.chevR));
+  const prev = btn("", () => flip(d.i - 1), "glass-arrow-btn l", "上一张 ←");
+  prev.append(svg(ICON.chevL, 20));
+  const next = btn("", () => flip(d.i + 1), "glass-arrow-btn r", "下一张 →");
+  next.append(svg(ICON.chevR, 20));
   prev.disabled = !d.i;
   next.disabled = d.i >= d.cards.length - 1;
 
-  wrap.append(el("div", "gallery-stage", el("div", "carousel-arrow-col", prev), el("div", "hero-card-slot", hero), drop, el("div", "carousel-arrow-col", next)));
+  const fuseCore = el("div", "airdrop-core", svg(ICON.send, 28), el("span", "airdrop-label", "拖入磨想法"), el("small", "", "FUSION"));
+  const drop = el("div", "airdrop-zone", fuseCore);
+  const fuse = () => { flash(drop); return Promise.resolve(goCard()); };
+  if (!d.example) {
+    drop.onclick = () => fuse().catch((e2) => msg(e2.message));
+    drop.ondragover = (ev) => { ev.preventDefault(); drop.classList.add("drag-over"); };
+    drop.ondragleave = () => drop.classList.remove("drag-over");
+    drop.ondrop = (ev) => { ev.preventDefault(); drop.classList.remove("drag-over"); if (ev.dataTransfer.getData("text/plain") === "idea:" + d.b.record.id + ":" + d.i) fuse().catch((e2) => msg(e2.message)); };
+  }
+
+  const pager = el("div", "dot-pager", ...d.cards.map((_, i) => btn(String(i + 1), () => flip(i), "pager-dot " + (i === d.i ? "active" : d.seen.has(i) ? "seen" : ""))));
+  const sideL = el("div", "side l", deckEl,
+    el("div", "deck-info", "当前卡池", el("b", "", (d.cards.length - d.seen.size) + " / " + d.cards.length), "张未翻开"),
+    el("div", "row", undo, again));
+  const sideR = el("div", "side",
+    el("div", "got", "// CARD " + String(d.i + 1).padStart(2, "0") + " OF " + String(d.cards.length).padStart(2, "0")),
+    el("div", "got-title", "抽到一张", el("br"), el("span", "big " + (r === "R" ? "chrome-t" : "holo-t"), r), " ", el("span", "chrome-t", "痛点")),
+    pager,
+    d.example
+      ? el("span", "muted", "历史示例 · 仅作演示")
+      : el("div", "row", btn("去磨想法 →", () => fuse(), "pill-btn pill-dark"), btn("★ 收入卡册", () => saveDialog(d.b, d.i), "pill-btn pill-white")),
+    d.example ? null : drop);
+  wrap.append(el("div", "stage", sideL, el("div", "card-col", el("div", "rays " + r), prev, el("div", "tilt", card), next), sideR));
 }
 
 function bullets(rows, map, section, editable) {
@@ -241,11 +299,12 @@ function grid(v, map, editing = false) {
     const focus = () => { S.section = k; render(); };
     const card = el("article", "bento-card " + (editing && S.section === k ? "focused" : ""),
       el("div", "bento-card-head",
-        el("div", "bento-title-row", el("span", "bento-icon-box", svg(ICON.plus, 14)), el("span", "", label)),
+        el("div", "bento-title-row", el("span", "bento-icon-box", ({ pain: "😤", alternatives: "⚔️", counter: "🧊", hypotheses: "🚀" })[k] || "✦"), el("span", "", label)),
         editing ? btn(S.section === k ? "深挖中" : "深挖 →", focus, "deep-link-action") : null),
       rows.length
         ? bullets(rows, map, k, editing)
         : el("p", "muted", k === "counter" ? "当前样本暂未见反例" : "暂无结论"));
+    card.dataset.k = k;
     if (editing) card.onclick = focus;
     g.append(card);
   }
@@ -289,10 +348,8 @@ function board() {
   versions.onchange = () => { S.v = Number(versions.value); S.section = null; render(); };
 
   const head = el("div", "wb-header-bar",
-    el("div", "wb-title-group", title, versions),
-    btn("", () => saveDialog(b), "pill-btn pill-dark pill-sm", "收入灵感池"));
-  head.lastChild.prepend(svg(ICON.bookmark, 13.5));
-  head.lastChild.append(document.createTextNode(" 收藏"));
+    el("div", "wb-title-group", el("div", "wb-eyebrow", live() ? "// DECK BUILDING · 草稿" : "// 历史版本 · 只读"), title, versions),
+    btn("★ 收入卡册", () => saveDialog(b), "pill-btn pill-dark", "收入灵感池"));
 
   const left = el("div", "bento-main-col", grid(v, b.evidence, live()));
   if (live()) {
@@ -358,7 +415,8 @@ async function saveDialog(b, index = 0) {
     await library();
     document.querySelector("#sheet").close();
     render();
-    msg("已收入灵感池");
+    msg("已收入卡册");
+    const pc = document.getElementById("poolCount"); pc?.classList.remove("bump"); void pc?.offsetWidth; pc?.classList.add("bump");
   };
   const nodes = [el("label", "", "主题名称", title), el("label", "", "备注（选填）", note)];
   if (dup.length) {
@@ -371,7 +429,7 @@ async function saveDialog(b, index = 0) {
       btn("取消", () => document.querySelector("#sheet").close(), "pill-btn pill-light pill-sm"),
       btn("确认收藏", () => save(), "pill-btn pill-dark pill-sm")));
   }
-  dialog("确认收藏", ...nodes);
+  dialog("收入卡册", ...nodes);
 }
 
 function markdown(b) {
@@ -389,8 +447,7 @@ function markdown(b) {
 function pool() {
   const query = input("搜索收藏...", "search", S.filter);
   query.className = "search-pill-input";
-  query.style.width = "220px";
-  query.oninput = () => { S.filter = query.value; list(); };
+    query.oninput = () => { S.filter = query.value; list(); };
 
   const importer = input("导入", "file");
   importer.accept = ".json";
@@ -410,62 +467,74 @@ function pool() {
     actions(btn("导入", () => importer.click(), "pill-btn pill-white pill-sm"), btn("导出", async () => download("灵感工作台备份.json", await api("backup")), "pill-btn pill-white pill-sm"), btn("全部收起", () => { S.expanded = ""; render(); }, "pill-btn pill-light pill-sm")));
 
   const wrap = el("div", "pool-wrap", strip);
-  const listBox = el("div", "accordion-stack");
-  wrap.append(importer, listBox);
+  const albumBox = el("div", "");
+  wrap.append(importer, albumBox);
   main.replaceChildren(wrap);
 
   function list() {
-    const items = S.library.filter((r) => r.saved && (r.title + " " + r.note).toLowerCase().includes(S.filter.toLowerCase())).sort((a, b) => Number(b.pinned) - Number(a.pinned));
-    listBox.replaceChildren();
+    const saved = S.library.filter((r) => r.saved);
+    const items = saved.filter((r) => (r.title + " " + r.note).toLowerCase().includes(S.filter.toLowerCase())).sort((a, b) => Number(b.pinned) - Number(a.pinned));
+    const tier = (r) => (r.links >= 6 ? "SSR" : r.links >= 3 ? "SR" : "R");
+    const counts = saved.reduce((m, r) => ((m[tier(r)] = (m[tier(r)] || 0) + 1), m), {});
+    const head = el("div", "album-head", el("h2", "chrome-t", "我的卡册"),
+      el("span", "stat", "SSR ", el("b", "", String(counts.SSR || 0)), " · SR ", el("b", "", String(counts.SR || 0)), " · R ", el("b", "", String(counts.R || 0))));
     if (!items.length) {
-      listBox.replaceChildren(el("div", "pool-empty-state",
+      albumBox.replaceChildren(head, el("div", "pool-empty-state",
         el("div", "empty-icon-circle", svg(ICON.bookmark, 20)),
         el("div", "", S.filter ? "无匹配条目" : "暂无收藏")));
       return;
     }
+    const sel = items.find((r) => r.id === S.expanded && S.pool?.record.id === r.id);
+    const binder = el("div", "binder");
     for (const r of items) {
-      const open = r.id === S.expanded && S.pool?.record.id === r.id;
-      const toggle = async () => { if (open) S.expanded = ""; else { S.pool = await record(r.id); S.expanded = r.id; } render(); };
-      const resume = async () => { const draft = await change({ op: "resume", id: r.id }); await library(); useDraft(draft); };
-
-      const card = el("div", "pool-acc-card " + (open ? "expanded" : "") + (r.pinned ? " is-pinned" : ""));
-      const rowEl = el("div", "pool-acc-row",
-        el("div", "pool-row-left",
-          btn(r.pinned ? "★" : "☆", async () => { await change({ op: "pin", id: r.id }); await library(); render(); }, "pin-icon-btn " + (r.pinned ? "active" : ""), "置顶"),
-          el("span", "kind-badge", r.kind === "idea" ? "方案" : r.kind === "signal" ? "单卡" : "历史"),
-          el("span", "pool-row-title", r.title)),
-        el("div", "pool-row-right",
-          el("span", "", r.cards + " 张卡 · " + r.links + " 条链接"),
-          r.kind !== "legacy" ? btn("继续磨", resume, "pill-btn pill-light pill-sm") : null,
-          btn("删除", async () => { if (!confirm("删除这份收藏？")) return; await api("records/" + r.id, undefined, "DELETE"); await library(); S.expanded = ""; render(); }, "tiny-link-btn danger"),
-          el("span", "row-chevron", open ? "▾" : "▸")));
-      rowEl.onclick = (ev) => { if (ev.target.closest("button")) return; toggle(); };
-      card.append(rowEl);
-
-      if (open) {
-        const b = S.pool, d = b.record.data;
-        const body = el("div", "pool-expanded-body");
-        if (d.note) body.append(el("p", "muted", d.note));
-        if (d.versions?.length) {
-          const g = el("div", "pool-bento-summary");
-          for (const [k, rows] of Object.entries(d.versions.at(-1).sections)) {
-            if (!rows.length) continue;
-            const mini = el("div", "pool-mini-bento", el("b", "", (d.versions.at(-1).labels?.[k] || S.status.sections[k] || k)));
-            rows.forEach((f) => { const line = el("div", "", f.text); (f.refs || []).forEach((id) => { const cte = cite(id, b.evidence); if (cte) line.append(cte); }); mini.append(line); });
-            g.append(mini);
-          }
-          if (g.childNodes.length) body.append(g);
-        }
-        for (const c of d.cards || []) body.append(el("p", "", c.text, " ", c.pitch || ""));
-        if (d.text) body.append(el("pre", "excerpt", d.text));
-        const src = el("div", "pool-links-box");
-        const linksList = el("div", "", ...Object.values(b.evidence).map(excerpt));
-        src.append(el("button", "pool-links-toggle", "原始链接 (" + r.links + ")", "▾"), linksList);
-        body.append(src, actions(btn("复制全文", () => navigator.clipboard.writeText(markdown(b)), "pill-btn pill-light pill-sm")));
-        card.append(body);
-      }
-      listBox.append(card);
+      const t = tier(r);
+      const toggle = async () => { if (S.expanded === r.id) S.expanded = ""; else { S.pool = await record(r.id); S.expanded = r.id; } render(); };
+      const kind = r.kind === "idea" ? "方案" : r.kind === "signal" ? "单卡" : "历史";
+      const card = el("div", "ccard r-" + t,
+        el("div", "tin",
+          el("div", "top", el("span", "", kind), el("i", "", t)),
+          el("div", "art", el("b", "", r.title)),
+          r.note ? el("div", "note", r.note) : null,
+          el("div", "foot", el("span", "", r.cards + " 卡"), el("span", "", r.links + " 链接"))),
+        el("div", "foil"), el("div", "glare"));
+      const pocket = el("div", "pocket" + (sel?.id === r.id ? " sel" : ""), r.pinned ? el("span", "pin-tag", "PIN") : null, card);
+      pocket.title = r.title;
+      pocket.onclick = () => toggle().catch((e) => msg(e.message));
+      binder.append(pocket);
     }
+    const album = el("div", "album" + (sel ? " open" : ""), binder);
+    if (sel) album.append(detail(sel, tier(sel)));
+    albumBox.replaceChildren(head, album);
+  }
+
+  function detail(r, t) {
+    const b = S.pool, d = b.record.data;
+    const close = () => { S.expanded = ""; render(); };
+    const resume = async () => { const draft = await change({ op: "resume", id: r.id }); await library(); useDraft(draft); };
+    const panel = el("aside", "detail-panel",
+      el("div", "dt-top",
+        el("div", "", el("div", "ey", "// " + t + " · " + (r.kind === "idea" ? "方案" : r.kind === "signal" ? "单卡" : "历史")), el("h3", "", r.title)),
+        btn("×", close, "circle-close-btn", "收起")));
+    if (d.note) panel.append(el("div", "dt-note", d.note));
+    if (d.versions?.length) {
+      const g = el("div", "pool-bento-summary");
+      for (const [k, rows] of Object.entries(d.versions.at(-1).sections)) {
+        if (!rows.length) continue;
+        const mini = el("div", "pool-mini-bento", el("b", "", (d.versions.at(-1).labels?.[k] || S.status.sections[k] || k)));
+        rows.forEach((f) => { const line = el("div", "", f.text); (f.refs || []).forEach((id) => { const cte = cite(id, b.evidence); if (cte) line.append(cte); }); mini.append(line); });
+        g.append(mini);
+      }
+      if (g.childNodes.length) panel.append(g);
+    }
+    for (const c of d.cards || []) panel.append(el("div", "pool-mini-bento", el("b", "", "⚔ 痛点"), el("div", "", c.text || ""), c.pitch ? el("b", "", "✦ 构想") : null, c.pitch ? el("div", "", c.pitch) : null));
+    if (d.text) panel.append(el("pre", "excerpt", d.text));
+    panel.append(el("div", "pool-links-box", el("span", "pool-links-toggle", "可追溯原始链接 · " + r.links), ...Object.values(b.evidence).map(excerpt)));
+    panel.append(actions(
+      r.kind !== "legacy" ? btn("继续磨 →", resume, "pill-btn pill-dark pill-sm") : null,
+      btn(r.pinned ? "取消置顶" : "置顶", async () => { await change({ op: "pin", id: r.id }); await library(); render(); }, "pill-btn pill-light pill-sm"),
+      btn("复制全文", async () => { await navigator.clipboard.writeText(markdown(b)); msg("已复制"); }, "pill-btn pill-light pill-sm"),
+      btn("删除", async () => { if (!confirm("删除这份收藏？")) return; await api("records/" + r.id, undefined, "DELETE"); await library(); S.expanded = ""; render(); }, "tiny-link-btn danger")));
+    return panel;
   }
   list();
 }
