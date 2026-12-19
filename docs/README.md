@@ -6,6 +6,7 @@
 
 | 入口 | 用途 | 数据来源 |
 | --- | --- | --- |
+| [Windows 桌面版](../README.md#安装桌面版) | 完整解压 ZIP，打开 IdeaWorkbench.exe | 自己的 Agent 或自配 API，档案保存在本机 |
 | [Mac 桌面版](../README.md#安装桌面版) | 下载并安装 DMG，打开本机工作台 | 自己的 Agent 或自配 API，档案保存在本机 |
 | [浏览器版](../启动工作台.command) | 在 Mac 上启动本地网页服务 | Monid、模型服务和本机 SQLite 档案 |
 | [初代单页版](历史版本/初代单页版.html) | 回看早期设计，原文件名为 `agent (1).html` | 旧版浏览器存储和外部服务，仅供归档参考 |
@@ -16,7 +17,7 @@
 
 | 想调整的部分 | 从这里开始 |
 | --- | --- |
-| 桌面应用和安装包 | [构建说明](../DESKTOP.md) · [Mac 窗口](../desktop/main.swift) · [打包脚本](../desktop/dmg.py) |
+| 桌面应用和安装包 | [构建说明](../DESKTOP.md) · [Windows 窗口](../desktop/windows/Workbench.cs) · [Windows 打包](../desktop/windows/build.py) · [Mac 窗口](../desktop/main.swift) · [Mac 打包](../desktop/dmg.py) |
 | 接入和账号 | [设置面板](../desktop/access.js) · [Agent 接入](../desktop/guide.js) · [CLI](../cli.py) |
 | 桌面版卡片与四格 | [卡片](../mvp/app.js) · [四格](../mvp/board.js) · [本机交互](../desktop/frontend.js) |
 | 浏览器版启动与接口路由 | [启动脚本](../启动工作台.command) · [服务入口](../launch.py) |

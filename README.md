@@ -13,9 +13,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg"><img src="docs/screenshots/download-mac.svg" width="224" alt="下载 Mac 桌面版 0.3.1（DMG）"></a><br>
-  <a href="https://github.com/zoeyz3/idea-workbench/releases/tag/v0.3.1">v0.3.1</a> · Apple 芯片（M 系列） · macOS 13 及以上 · 约 17 MB<br>
-  接入自己的 Agent 或配置 API，就能联网搜你关心的话题。灵感和草稿保存在这台 Mac 上。
+  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg"><img src="docs/screenshots/download-mac.svg" width="224" alt="下载 Mac 桌面版（DMG）"></a>
+  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1-windows.1/IdeaWorkbench-0.3.1-Windows-x64.zip"><img src="docs/screenshots/download-windows.svg" width="224" alt="下载 Windows 桌面版（ZIP）"></a><br>
+  <a href="https://github.com/zoeyz3/idea-workbench/releases/tag/v0.3.1">macOS 13+ · Apple 芯片</a>　·　<a href="https://github.com/zoeyz3/idea-workbench/releases/tag/v0.3.1-windows.1">Windows 10 / 11 · x64</a><br>
+  接入自己的 Agent 或配置 API，就能联网搜你关心的话题。灵感和草稿保存在这台电脑上。
 </p>
 
 <p align="center">
@@ -35,7 +36,7 @@
 
 刷到一条游戏推荐，看到一个很喜欢的 Switch 挂件。博主没提在哪儿买，你会不会也去翻评论？
 
-在工作台按 `⌘K` 搜「挂件」，点 **看依据**，就能看到演示里这张卡引用的 **2 条视频、3 条评论**。下面是其中两条的中文意译。
+在工作台按 `Ctrl+K`（Mac 用 `⌘K`）搜「挂件」，点 **看依据**，就能看到演示里这张卡引用的 **2 条视频、3 条评论**。下面是其中两条的中文意译。
 
 > 好喜欢你的保护壳，在哪里买的？<br>
 > —— [游戏推荐视频](https://www.tiktok.com/@cozycornerkai/video/7715221492128156942)下的留言
@@ -55,7 +56,7 @@
 
 在 **现有方案与竞品** 这一格，可以接着查「博主把链接放在置顶评论里，大家还会问吗？」如果这样就够方便，博主可能用不着一个新工具。
 
-也可以先找一位博主，手工给一条视频配份清单。看看有多少观众点开，再问问博主，下一条视频还愿不愿意用。把结果记在 **创作草稿** 里，按 `⌘L` 随时从 **本机档案** 找回来。
+也可以先找一位博主，手工给一条视频配份清单。看看有多少观众点开，再问问博主，下一条视频还愿不愿意用。把结果记在 **创作草稿** 里，按 `Ctrl+L`（Mac 用 `⌘L`）随时从 **本机档案** 找回来。
 
 <details>
 <summary>展开看实际操作动图 · 抽卡、看依据、磨想法</summary>
@@ -76,6 +77,16 @@
 
 ## 安装桌面版
 
+### Windows 10 / 11 · x64
+
+1. [下载 Windows 版 ZIP（约 12 MB）](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1-windows.1/IdeaWorkbench-0.3.1-Windows-x64.zip)。右键压缩包，选 **全部解压**。
+2. 打开解压后的文件夹，双击 **`IdeaWorkbench.exe`**。保留整个文件夹，`idea.exe` 是给 Agent 和终端用的工具。
+3. 按 `Ctrl+K` 搜「挂件」，点 **看依据 → 去磨想法**。要搜新话题，按 `Ctrl+,` 选择自己的 Agent 或 API。
+
+程序未做代码签名，请核对发布来源和 [SHA-256 校验文件](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1-windows.1/IdeaWorkbench-0.3.1-Windows-x64.zip.sha256)。如果提示缺少组件，可以从微软安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 或 [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48)。升级时先退出，解压新版到新文件夹，重新复制 Agent 指令。
+
+### macOS 13 及以上 · Apple 芯片
+
 1. [下载灵感工作台 0.3.1（DMG）](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg)，双击下载好的文件。
 2. 把左侧的 **灵感工作台** 拖到右侧的 **Applications（应用程序）** 文件夹。复制完成后，在访达里推出安装镜像。
 3. 在访达按 `⌘⇧A` 打开「应用程序」，双击 **灵感工作台**。应用已内置运行环境和 Agent 工具，无需安装 Python、配置终端或启动浏览器。
@@ -86,21 +97,21 @@
 
 ## 联网搜自己的话题
 
-点首页底部的 **接入方式**，或按 `⌘,` 打开设置。下面两种方式选一种就行，以后也能切换。查找已经保存的卡片用顶部搜索框，翻卡、整理白板和写草稿都可以离线完成。
+点首页底部的 **接入方式**，或按 `Ctrl+,`（Mac 用 `⌘,`）打开设置。下面两种方式选一种就行，以后也能切换。查找已经保存的卡片用顶部搜索框，翻卡、整理白板和写草稿都可以离线完成。
 
 | 你想怎么用 | 需要准备什么 | 在哪儿搜 |
 | --- | --- | --- |
-| **[接入自己的 Agent](#接入自己的-agent)**（默认） | 能在这台 Mac 上执行命令并联网搜索的 Agent。工作台里不用填密钥 | 点 **让 Agent 搜**，把任务复制给 Agent，由它搜索并把卡片写回工作台 |
+| **[接入自己的 Agent](#接入自己的-agent)**（默认） | 能在这台电脑上执行命令并联网搜索的 Agent。工作台里不用填密钥 | 点 **让 Agent 搜**，把任务复制给 Agent，由它搜索并把卡片写回工作台 |
 | **[自己配置 API](#自己配置-api)** | 用 Monid 搜原文。想让 AI 提炼灵感或做调研，再配模型密钥 | 点 **联网搜灵感**，直接在应用里检索或生成卡片 |
 
 ## 接入自己的 Agent
 
-你需要一个能在这台 Mac 上运行终端命令的 Agent，例如 Codex 本地会话。工作台会自动填入内置工具 `idea` 的路径，**无需手动创建命令行链接或填写 API 密钥**。要搜索新内容，Agent 还需要自己的联网搜索能力。
+你需要一个能在这台电脑上运行终端命令的 Agent，例如 Codex 本地会话。工作台会自动填入命令路径（Windows 用 PowerShell 调用 `idea.exe`，Mac 用 `idea`），**无需手动创建命令行链接或填写 API 密钥**。要搜索新内容，Agent 还需要自己的联网搜索能力。
 
 ### 发送一次测试指令
 
 1. 在 **设置 → 接入方式** 选择 **接入自己的 Agent**。从 API 模式切回时，点 **使用自己的 Agent** 确认。
-2. 点 **查看接入指引**，或直接按 `⌘⇧A`。核对账号名，点第一步的 **复制**，把整段指令粘贴到本机 Agent 会话并发送。保持指引窗口打开。
+2. 点 **查看接入指引**，或直接按 `Ctrl+Shift+A`（Mac 用 `⌘⇧A`）。核对账号名，点第一步的 **复制**，把整段指令粘贴到本机 Agent 会话并发送。保持指引窗口打开。
 3. 回到工作台，看到 **测试通过 · 已收到本机命令** 即可。测试码 10 分钟内有效，只能用一次。测试只确认命令能到达本机账号，不会建立常驻连接或授予新权限。
 4. 测试通过后就可以搜新话题了。想先看看 Agent 怎么读卡片，也可以复制指引里的 **试读公开样本**，让它只读分析已有资料。
 
@@ -108,7 +119,7 @@
 
 在 **找灵感 → 让 Agent 搜** 输入「租房搬家时，大家反复抱怨哪些事？他们现在怎么解决？」也可以留空，让 Agent 看看近 30 天讨论较多的公开话题。点 **复制**，把任务发给自己的 Agent。工作台不会自动发送任务。
 
-Agent 导入后，关闭任务面板，按 `⌘L` 打开 **本机档案** 查看卡片和原文链接。选定草稿后，可点 **让 Agent 调研**，或点 **深挖 → 让 Agent 追查这一格**。导入时工作台会检查链接格式和平台，原话及上下文仍需打开来源核对。
+Agent 导入后，关闭任务面板，按 `Ctrl+L`（Mac 用 `⌘L`）打开 **本机档案** 查看卡片和原文链接。选定草稿后，可点 **让 Agent 调研**，或点 **深挖 → 让 Agent 追查这一格**。导入时工作台会检查链接格式和平台，原话及上下文仍需打开来源核对。
 
 [完整 Agent 接入指南](AGENT_GUIDE.md) · [命令行用法和示例](CLI.md)
 
@@ -130,7 +141,7 @@ Agent 导入后，关闭任务面板，按 `⌘L` 打开 **本机档案** 查看
 
 只想搜原文时，保留有效的模型 ID，填写 Monid 密钥即可。要联网检索并用 AI 提炼，请填好两把密钥。已有密钥不会回显，留空会保留原值。
 
-首次切换点 **保存并使用 API**，新建账号点 **创建并切换**，之后修改点 **保存设置**。密钥保存在 macOS 钥匙串中。保存、检查或使用密钥时，系统可能要求授权。请勿把密钥发给 Agent、写入仓库或粘贴到命令行参数中。
+首次切换点 **保存并使用 API**，新建账号点 **创建并切换**，之后修改点 **保存设置**。密钥保存在 Windows 凭据管理器或 macOS 钥匙串中。保存、检查或使用密钥时，系统可能要求授权。请勿把密钥发给 Agent、写入仓库或粘贴到命令行参数中。
 
 ### 分别验证检索和模型
 
@@ -145,6 +156,6 @@ Agent 导入后，关闭任务面板，按 `⌘L` 打开 **本机档案** 查看
 - **为什么首页搜不到新内容？** 顶部搜索框只搜已有灵感。要获取新资料，请按当前接入方式点 **让 Agent 搜** 或 **联网搜灵感**。
 - **Agent 没有回执？** 确认 Agent 能执行本机命令、当前账号一致且测试码未过期。点 **重新生成** 后重新发送。如果移动过应用，先退出并从安装位置重新打开，再复制新指令。
 - **怎么停用 API？** 在设置中选 **接入自己的 Agent → 使用自己的 Agent**。工作台停止调用自配 API，保留已有密钥和草稿。
-- **草稿在哪里？** 按 `⌘L` 查看本机档案。默认数据库是 `~/Library/Application Support/IdeaWorkbench/workbench.sqlite3`，其他账号在同目录的 `accounts/账号名/` 下。SQLite 文件未额外加密，请妥善保管。旧网页试用版保存在浏览器里的草稿不会自动迁移。
+- **草稿在哪里？** 按 `Ctrl+L`（Mac 用 `⌘L`）查看本机档案。默认数据库是 `workbench.sqlite3`，Windows 保存在 `%LOCALAPPDATA%\IdeaWorkbench`，Mac 保存在 `~/Library/Application Support/IdeaWorkbench/`。其他账号在同目录的 `accounts/账号名/` 下。SQLite 文件未额外加密，请妥善保管。旧网页试用版保存在浏览器里的草稿不会自动迁移。
 
 [源码构建与桌面版说明](DESKTOP.md) · [命令行参考](CLI.md) · [版本与代码导航](docs/README.md)

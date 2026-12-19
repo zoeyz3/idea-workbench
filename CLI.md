@@ -1,8 +1,10 @@
-# 灵感工作台 · macOS CLI
+# 灵感工作台 · Windows 和 macOS 命令行
 
-[让自己的 Agent 接入工作台](AGENT_GUIDE.md) · 在桌面版按 ⌘⇧A 进行本机测试。
+[让自己的 Agent 接入工作台](AGENT_GUIDE.md) · Windows 按 Ctrl+Shift+A，Mac 按 ⌘⇧A 进行本机测试。
 
-[安装桌面版](README.md#安装桌面版)后，Agent 指引会自动使用应用内置的命令。想手动跟着本文操作，可以在新终端中运行下面两行，为当前会话设置 `idea` 命令。自定义安装位置时请相应替换应用路径。
+[安装桌面版](README.md#安装桌面版)后，Agent 指引会自动使用应用内置的命令。在 Windows 上，从解压目录打开 PowerShell，运行 `.\idea.exe --help`。下文命令开头的 `idea` 换成 `.\idea.exe`。导入 JSON 时请使用 [PowerShell 管道写法](AGENT_GUIDE.md#让-agent-帮你找一批新灵感)。
+
+在 Mac 上，可以在新终端中运行下面两行，为当前会话设置 `idea` 命令。自定义安装位置时请相应替换应用路径。
 
 ```sh
 alias idea='"/Applications/灵感工作台.app/Contents/Resources/engine/idea"'
@@ -21,14 +23,14 @@ idea account status
 
 `demo` 展示 2026 年 12 月 18 日整理的九张实测卡，不联网也不写入资料库。加 `--save` 会把卡片和实际引用的原文存入当前账号，返回一个卡组 ID。账号状态检查只读本机配置，已配置不表示网络可用。
 
-默认账号 `default` 与原桌面版共用模型配置、钥匙串和 SQLite 档案。原网页试用版的浏览器数据仍留在原处。每个账号默认使用自己的 Agent，即使之前存过密钥也要主动选用 API。切换接入方式保留草稿和密钥。
+默认账号 `default` 与原桌面版共用模型配置、系统密钥存储和 SQLite 档案。原网页试用版的浏览器数据仍留在原处。每个账号默认使用自己的 Agent，即使之前存过密钥也要主动选用 API。切换接入方式保留草稿和密钥。
 
 | 命令 | 用途 |
 |---|---|
 | `idea account mode agent` | 使用自己的 Agent，工作台停用自配 API |
 | `idea --json agent` | 查看本机命令和灵感卡导入格式 |
 | `idea --json agent import < cards.json` | 本地导入带原文的卡片，返回卡组 ID |
-| `idea account mode api` | 启用已有 API 配置，切换本身不访问钥匙串 |
+| `idea account mode api` | 启用已有 API 配置，切换本身不读取密钥 |
 | `idea account status` | 查看接入方式，不读取密钥 |
 | `idea account status --check-keys` | API 模式下检查密钥是否存在，可能触发系统授权 |
 
@@ -83,11 +85,11 @@ idea --account studio account status
 idea --account studio --json list
 ```
 
-账号名称使用小写字母、数字、下划线或连字符。创建后自动切换。供应商绑定账号，换供应商时新建账号，避免误用其他供应商的密钥。`--account` 仅对单次命令生效。API 密钥通过 macOS 钥匙串保存，账号名称和模型设置保存在本机。切换本地配置不会创建云端账号，也不提供不同 macOS 用户之间的权限管理。
+账号名称使用小写字母、数字、下划线或连字符。创建后自动切换。供应商绑定账号，换供应商时新建账号，避免误用其他供应商的密钥。`--account` 仅对单次命令生效。API 密钥通过 Windows 凭据管理器或 macOS 钥匙串保存，账号名称和模型设置保存在本机。切换本地配置不会创建云端账号，也不提供不同系统用户之间的权限管理。
 
 替换密钥用 `idea account key model` 或 `idea account key monid`，不要直接把密钥粘贴到命令参数。自动化可通过可信的密钥管理工具向 `idea account key model --stdin` 传入单行密钥。移除一把本机密钥可用 `idea account forget model --yes`，不影响已有档案，也不会撤销供应商端的密钥。对 default 执行此操作会影响原桌面版。
 
-主目录在 `~/Library/Application Support/IdeaWorkbench/`，其他账号的数据在 `accounts/账号名/`。资料库本身是本机 SQLite 文件，未提供额外的数据库加密。建议避免两个窗口同时编辑同一份草稿。
+Windows 主目录在 `%LOCALAPPDATA%\IdeaWorkbench`，Mac 主目录在 `~/Library/Application Support/IdeaWorkbench/`，其他账号的数据在 `accounts/账号名/`。资料库本身是本机 SQLite 文件，未提供额外的数据库加密。建议避免两个窗口同时编辑同一份草稿。
 
 ## 可选 · 从源码运行 CLI
 
