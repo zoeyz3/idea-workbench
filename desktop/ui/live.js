@@ -1,6 +1,3 @@
-// The same file works offline. Only the local server provides a session token.
-let sessionToken=window.webkit?.messageHandlers?.workbench||$('meta[name=session]')?.content
-let onlineButton=()=>sessionToken?control('online',symbol('search',15)+' 联网搜灵感','lib connect'):''
 let collecting=false
 const shorten=(text,n)=>Array.from(text||'').length>n?Array.from(text).slice(0,n-1).join('')+'…':text
 const ageDays=s=>s.postedAt?(Date.parse(s.at)-Date.parse(s.postedAt))/86400000:null
@@ -8,12 +5,6 @@ const inMonth=s=>ageDays(s)!==null&&ageDays(s)>=0&&ageDays(s)<=30
 function bestFirst(a,b){
  const fresh=s=>inMonth(s)?2:s.postedAt?0:1
  return fresh(b)-fresh(a)||(b.total??-1)-(a.total??-1)||(b.views??-1)-(a.views??-1)
-}
-async function requestBatch(body){
- const response=await fetch('/collect',{method:'POST',headers:{'Content-Type':'application/json','X-Session-Token':sessionToken},body:JSON.stringify(body)})
- const data=await response.json()
- if(!response.ok||data.error)throw Error(data.error||'请求未完成')
- return data
 }
 function addExcerpt(s,c){
  const p=active(),quote=c?'“'+c.text+'”\n':''
@@ -61,10 +52,9 @@ function attachTrip(t){
    })-1
  })
 }
-state.trips.forEach(attachTrip)
 function searchBox(q,scope){
- return `<form class="lookup" id="collect"><input type="search" required placeholder="输入话题或关键词" aria-label="关键词" maxlength="100" value="${safe(q)}">${scope?'<button type="submit" value="local">本地搜</button>':''}${sessionToken?'<button type="submit" value="net">'+(scope?'联网搜':'搜新灵感 ↗')+'</button>':''}</form>
- <div class="hint">${sessionToken?'三平台 · 每次联网搜索最多 3 次免费调用':'可搜本机素材'}</div>
+ return `<form class="lookup" id="collect"><input type="search" required placeholder="输入话题或关键词" aria-label="关键词" maxlength="100" value="${safe(q)}">${scope?'<button type="submit" value="local">本地搜</button>':''}${useApi()?'<button type="submit" value="net">'+(scope?'联网搜':'搜新灵感 ↗')+'</button>':''}</form>
+ <div class="hint">${useApi()?'三平台 · 每次联网搜索最多 3 次免费调用':'可搜本机素材'}</div>
  <p role="status" id="progress"></p>`
 }
 function bindLookup(context){
@@ -73,7 +63,7 @@ function bindLookup(context){
    event.preventDefault()
    const q=form.querySelector('input').value.trim()
    if(!q)return
-   const online=sessionToken&&(!context||event.submitter?.value==='net')
+   const online=useApi()&&(!context||event.submitter?.value==='net')
    if(collecting){progress.textContent='正在检索，请稍等';return}
    if(!online){
      const rows=allSources().filter(s=>match(s.search,q)).sort(bestFirst)
@@ -104,7 +94,7 @@ function bindLookup(context){
  }
 }
 function online(){
- if(!sessionToken)return
+ if(!useApi())return
  const q=$('#q')?.value.trim()||state.trips[selectedTrip]?.q||''
  panelHtml('联网搜灵感',searchBox(q,false)+(state.trips.length?historyList():''))
  bindLookup(null);$('#collect input').select()
@@ -113,7 +103,7 @@ function historyList(){
  return '<h3>最近搜索</h3>'+state.trips.map((t,i)=>control('trip',safe(t.q)+'<small>'+shortDate(t.at)+' · '+t.ids.length+' 张'+(t.errors.length?' · 部分平台未返回':'')+'</small>','trip',i)).reverse().join('')
 }
 function commentButton(s,id){
- return !sessionToken||s.selected||s.total===0||!s.key||index.has(s.key)?'':control('loadComments','取评论 · 1 次免费','light',id)
+ return !useApi()||s.selected||s.total===0||!s.key||index.has(s.key)?'':control('loadComments','取评论 · 1 次免费','light',id)
 }
 let quoteSources=[]
 function quoteIndex(s,c){

@@ -29,7 +29,7 @@ function desk(){
     <input id="title" maxlength="100" aria-label="草稿标题" placeholder="起个名字…" value="${safe(current.title)}">
     </div>${boardView(current)}<section class="book"><aside class="rail"><div class="row"><h2>灵感摘录 · ${current.ids.length}</h2>${control('discover','再找几条 '+symbol('arrow',15),'plain')}</div>${pile||'<div class="empty"><p>还没有摘录</p>'+control('discover','去抽卡','solid')+'</div>'}</aside>
     <section class="desk"><h2>创作草稿</h2><textarea id="note" aria-label="创作草稿" placeholder="哪句话让你停了一下？">${safe(current.text)}</textarea>
-    <div class="row"><small id="status" class="hint">${durable?'本机自动保存':'仅当前页面可用'}</small>${control('copy','复制草稿','plain')}</div>
+    <div class="row"><small id="status" class="hint">本机自动保存</small>${control('copy','复制草稿','plain')}</div>
     ${current.ids.length?control('ideas',symbol('spark',16)+(showIdeas?'收起联想':'展开创作提示')+symbol('down',16),'abi'):''}
     ${ideas?`<div class="proposals">${ideas}</div>`:''}</section></section></section>`;
   bindBoard(current);
@@ -37,7 +37,7 @@ function desk(){
   const update=()=>{
     current.title=$('#title').value;current.text=$('#note').value;persist();
     $('.project select').selectedOptions[0].textContent=current.title||'未命名草稿 '+(state.current+1);
-    $('#status').textContent=durable?'已保存到本机':'仅当前页面可用';
+    $('#status').textContent='保存中…';
   };
   $('#title').oninput=update;$('#note').oninput=update;
 }
@@ -69,8 +69,8 @@ const actions={
       }
     }else if(page==='saved'){nav();collection()}
     if(panel.open)detail(id);
-    else if(page==='discover'&&!calm&&!saved&&durable){saveFlight();}
-    else if(durable)notify(saved?'已移出卡册':'已存入卡册');
+    else if(page==='discover'&&!calm&&!saved){saveFlight();}
+    else notify(saved?'已移出卡册':'已存入卡册');
   },
   remove(id){if(active().seed===id)delete active().seed;active().ids=active().ids.filter(value=>value!==id);persist();showIdeas=false;render(false)},
   create(){state.projects.push(project());state.current=state.projects.length-1;persist();showIdeas=false;render();$('#title').focus()},
@@ -90,5 +90,5 @@ Object.assign(actions,{
  one(id){clip([id],true)},
  change(){side=(side+1)%material[cards[pos]].evidence.length;$('.companion').innerHTML=companion()+$('.pass').outerHTML;if(!calm)echoSwitch()},
  settings(){panelHtml('设置',`<div class="row preference"><span>减少动效</span><button role="switch" aria-checked="${calm}" aria-label="减少动效" data-act="motion"><i></i></button></div><div class="row preference">${control('about','采集记录与数据范围 '+symbol('right',15),'plain')}</div><h3>快捷键</h3><div class="row preference">切换卡片 <kbd>←　→</kbd></div><div class="row preference">搜索话题 <kbd>⌘ K</kbd></div>`)},
- motion(){calm=!calm;clearFlight();if(calm) document.getAnimations().filter(a=>a.id==='prism').forEach(a=>a.cancel());document.body.classList.toggle('calm',calm);try{localStorage.setItem('foil.motion',JSON.stringify(calm))}catch{}$('[role=switch]').setAttribute('aria-checked',calm);if(page==='discover')discover()}
+ motion(){calm=!calm;clearFlight();if(calm) document.getAnimations().filter(a=>a.id==='prism').forEach(a=>a.cancel());document.body.classList.toggle('calm',calm);persist();$('[role=switch]').setAttribute('aria-checked',calm);if(page==='discover')discover()}
 });

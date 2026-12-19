@@ -33,12 +33,9 @@ function prepare(row){
  return {...row,sources,channels,evidence,search:[row.title,row.text,row.idea,row.tag,row.keys,...channels.map(c=>platformName[c]),...evidence.flatMap(e=>[caption(e.s),e.raw,e.cn])].join(' ')}
 }
 const material=findings.map(prepare)
-const storageKey='idea.observations.20261218.v1'
 const project=()=>({title:'',text:'',ids:[]})
-let durable=true, state={trips:[],saved:[],projects:[project()],current:0,views:[],read:[],skip:[]}
-try{const rec=JSON.parse(localStorage.getItem(storageKey));if(rec?.projects?.[rec.current])Object.assign(state,rec)}catch{durable=false}
+const state={trips:[],saved:[],projects:[project()],current:0,views:[],read:[],skip:[]}
 const active=()=>state.projects[state.current]
-function persist(){try{localStorage.setItem(storageKey,JSON.stringify(state));durable=true}catch{if(durable)notify('浏览器无法保存，数据仅在当前页面可用');durable=false}}
 let page='discover',topic=0,channel='',query='',showIdeas=false,toastTimer
 const summary=()=>shortDate(batchTime)+' 采集 · 数据报告 ↗'
 function origin(id){
@@ -134,7 +131,7 @@ function about(){
  <h3>哪些内容成了卡片？</h3><p>同一来源下去掉已删除、空白和相同文本后，保留 ${comments} 条评论。本轮从 ${used.length} 条来源引用 ${refs.length} 条不同评论，由助手逐条整理成 ${original.length} 张卡。多张卡可以来自同一条讨论。</p>
  <p>Reddit 搜索结果缺少发布日期和评论总数。无法确认的数字没有按零处理。跨平台只代表引用的来源范围。</p>
  <div class="group">${control('allSources','查看全部素材 '+symbol('arrow',15),'solid')}${control('export','导出记录','light')}</div>
- <h3>这次浏览</h3><p>本机累计翻过 ${state.views.length} 张，打开依据 ${state.read.length} 张，收藏 ${state.saved.length} 张，标记没感觉 ${state.skip.length} 张。收藏和草稿只存在当前浏览器。</p>
+ <h3>这次浏览</h3><p>本机累计翻过 ${state.views.length} 张，打开依据 ${state.read.length} 张，收藏 ${state.saved.length} 张，标记没感觉 ${state.skip.length} 张。收藏与草稿保存在本机账号中。</p>
  <details><summary>展开 ${logs.length} 条调用记录</summary>${logs.map(l=>`<div class="call"><b>${platformName[l.platform]} · ${l.action==='search'?'检索':'评论'}</b><small>${l.n} 条 · ${(l.ms/1000).toFixed(1)} 秒 · $${l.usd}</small><div>${safe(l.query)}</div></div>`).join('')}</details>
  <p class="hint">以上为本次 Monid 数据接口账单，不含其他服务。没有另行调用付费模型。本报告只统计这批本地快照。翻卡不会联网，新搜索生成的线索卡另存于本机，未计入以上统计。</p>`)
 }

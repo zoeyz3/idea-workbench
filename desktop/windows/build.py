@@ -22,7 +22,7 @@ ENGINE = (
     "config/research.json", "prompts/board.txt", "prompts/radar.txt", "models/writer.py",
     "providers/monid.py", "research/filter.py", "research/flow.py", "research/sources.py",
     "research/workspace.py", "desktop/__init__.py", "desktop/engine.py", "desktop/store.py",
-    "desktop/agent.py", "mvp/collector.py", "mvp/batch.json", "mvp/findings.json",
+    "desktop/agent.py", "providers/collector.py", "samples/batch.json", "samples/findings.json",
 )
 
 

@@ -68,7 +68,7 @@ class DesktopBridge(unittest.TestCase):
         accounts.set_mode("default","api")
         rows=[dict(platform="youtube",url="https://www.youtube.com/watch?v=1234",
                    caption="内容",title="原文",postedAt=None,total=None,views=100,likes=10)]
-        with patch("mvp.collector.collect",return_value={"groups":[{"items":rows}]}):
+        with patch("providers.collector.collect",return_value={"groups":[{"items":rows}]}):
             rid=self.send("collect",body={"q":"话题"},archive=True)["rid"]
         self.assertEqual(len(self.send("get",id=rid)["sources"]),1)
         store.select_record(rid)

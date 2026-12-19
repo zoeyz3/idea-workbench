@@ -108,7 +108,7 @@ def account_cmd(a, name):
 
 
 def demo(save):
-    base = ROOT / "mvp"
+    base = ROOT / "samples"
     rows = json.loads((base/"findings.json").read_text(encoding="utf-8"))
     sources = {r["key"]:r for r in json.loads((base/"batch.json").read_text(encoding="utf-8"))["dataset"]}
     evidence, cards = {}, []

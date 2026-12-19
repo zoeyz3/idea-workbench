@@ -47,12 +47,11 @@ idea open 草稿ID
 
 - Windows 资料库在 `%LOCALAPPDATA%\IdeaWorkbench\workbench.sqlite3`，其他账号在 `accounts\账号名`。密钥保存在 Windows 凭据管理器。切换程序目录不会搬动草稿。
 - Mac 默认资料库在 `~/Library/Application Support/IdeaWorkbench/workbench.sqlite3`，其他账号在同目录下的 `accounts/账号名`。Mac 应用和 CLI 共用资料库，密钥保存在 macOS 钥匙串。数据库为普通本地 SQLite 文件。
-- 原网页 MVP 的浏览器收藏、草稿和搜索记录未自动搬入桌面版。Web 与桌面版界面的收藏不互相覆盖。
 - Mac Agent 指令会使用实际安装路径，默认是 `/Applications/灵感工作台.app/Contents/Resources/engine/idea`。移动应用后请重新启动并复制指令。当前为 Apple Silicon 本机签名的试用构建，未做 Apple 公证。
 
 ## 开发验证
 
-在仓库根目录运行 `.venv/bin/python -m unittest test_agent test_cli test_desktop test_windows mvp.test_mvp`。测试使用临时库和模拟外部响应。Windows 窗口使用 WinForms 与 WebView2。Mac 端原生窗口为 AppKit 与 WKWebView，界面按需通过标准输入输出调用同一份 Python 引擎。没有本地监听端口。
+在仓库根目录运行 `.venv/bin/python -m unittest discover`。测试使用临时库和模拟外部响应。Windows 窗口使用 WinForms 与 WebView2。Mac 端原生窗口为 AppKit 与 WKWebView，界面按需通过标准输入输出调用同一份 Python 引擎。没有本地监听端口。
 
 ## 构建 Windows x64 解压版
 

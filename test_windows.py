@@ -55,8 +55,9 @@ class WindowsPackaging(unittest.TestCase):
             self.assertIn("default-src 'none'", page)
 
     def test_engine_allowlist(self):
-        self.assertIn("mvp/collector.py", ENGINE)
-        self.assertNotIn("mvp/serve.py", ENGINE)
+        self.assertIn("providers/collector.py", ENGINE)
+        self.assertIn("samples/findings.json", ENGINE)
+        self.assertIn("samples/batch.json", ENGINE)
         for path in ENGINE:
             self.assertTrue((render.root / path).is_file(), path)
             self.assertNotIn("accounts/", path)

@@ -90,7 +90,7 @@ def dispatch(op, a):
         secrets_local.forget(a["kind"])
         return True
     if op == "collect":
-        from mvp.collector import collect, source
+        from providers.collector import collect, source
         body = a["body"]
         if body.get("url"):
             for trip in store.get("ui",{}).get("trips",[]):

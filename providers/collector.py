@@ -1,4 +1,4 @@
-"""Shared public-source lookup for the desktop engine and optional local web app."""
+"""Public-source lookup for the desktop workbench."""
 import secrets
 import threading
 import time

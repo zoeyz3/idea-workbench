@@ -39,7 +39,7 @@ function pendingProject(p){
  if(!p.rev&&!p.title&&!p.text&&!p.ids.length&&!p.board?.some(b=>b.text||b.queries.length||b.sources.length))return false
  return !p.uid||originals.get(p.uid)!==fingerprint(p)
 }
-persist=function(){
+function persist(){
  if(loading)return
  pending=true
  clearTimeout(autosave)
@@ -82,13 +82,12 @@ function showConflict(e){
 }
 function setProfile(info){
  profile=info
- sessionToken=profile.mode==='api'?pipe:null
 }
 async function macBoot(){
  try{
    const data=await native('boot')
    setProfile(data.profile);unpack(data,true)
-   durable=true;loading=false;stack();booted=true
+   loading=false;stack();booted=true
    if(data.open)await openLocal(data.open)
    setInterval(macTick,2600)
    window.addEventListener('focus',macTick)
@@ -121,15 +120,18 @@ async function macTick(){
  }catch(e){warning(e)}
  finally{ticking=false}
 }
-requestBatch=async body=>{
+async function requestBatch(body){
  const data=await native('collect',{body,archive:!$('#resultsDeep')})
  if(data.error)throw Error(data.error)
  return data
 }
 function docName(p){return p.uid?p.uid.slice(0,10)+' · v'+p.rev:'本机草稿'}
 const useAgent=()=>profile?.mode==='agent'
-const originalOnlineButton=onlineButton
-onlineButton=()=>useAgent()?control('agentSearch',symbol('spark',15)+' 让 Agent 搜','lib connect'):originalOnlineButton()
+const useApi=()=>profile?.mode==='api'
+function onlineButton(){
+ if(useAgent())return control('agentSearch',symbol('spark',15)+' 让 Agent 搜','lib connect')
+ return useApi()?control('online',symbol('search',15)+' 联网搜灵感','lib connect'):''
+}
 function macTools(p){
  return `<div class="macTools"><small id="docID">${docName(p)}</small>${p.uid?control('originals','查看依据','plain'):''}${useAgent()?control('agentBoard','让 Agent 调研','light'):control('aiBoard',p.researched?'继续调研':'AI 四格调研 '+symbol('spark',15),'light')}</div>`
 }
@@ -250,7 +252,5 @@ async function follow(i,local){
  if(!active().uid)throw Error('请先给想法起个名字。')
  await processing('deepen',{id:active().uid,section:sectionsByIndex[i],question,local})
 }
-const previousMotion=actions.motion
-actions.motion=()=>{previousMotion();persist()}
 const previousComment=commentButton
 commentButton=(s,id)=>s.archived?'':previousComment(s,id)

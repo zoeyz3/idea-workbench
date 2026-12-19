@@ -333,7 +333,6 @@ $('.horizon').innerHTML=`<svg viewBox="0 0 1440 540" width="100%" height="100%" 
 
 
 let cards=[],seen=new Set(),historyStack=[],pos=0,side=0,anim=false,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-try{calm=JSON.parse(localStorage.getItem('foil.motion')||'null')??calm}catch{}
 document.body.classList.toggle('calm',calm);
 function searchBar(){return `<form class="search"><button aria-label="搜索">${symbol('search',18)}</button><input id="q" type="search" maxlength="100" placeholder="搜已有灵感" aria-label="搜索话题" autocomplete="off" value="${safe(query)}">${query?'<button type="button" data-act="clear" aria-label="清空搜索">'+symbol('close',16)+'</button>':'<kbd>⌘ K</kbd>'}</form>`}
 function bindSearch(){
@@ -561,5 +560,5 @@ function mergeFlight({ids,front}){
  arc(el,w,h,[[0,front.x,front.y,1,0],[.42,(front.x+p.x)*.5,(front.y+p.y)*.5-42,.68,-9],[.88,p.x,p.y,.3,1,.35],[1,p.x,p.y,.12,2,0]],500);
  glow(p.x,p.y,195,290,390,.44);stagger('.clipping',40,380);
 }
-if(typeof macBoot==='function')macBoot();else{stack(new URLSearchParams(location.search).get('q')||'');booted=true}
+macBoot()
 </script></body></html>

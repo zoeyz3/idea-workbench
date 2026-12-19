@@ -158,4 +158,4 @@ Agent 导入后，关闭任务面板，按 `Ctrl+L`（Mac 用 `⌘L`）打开 **
 - **怎么停用 API？** 在设置中选 **接入自己的 Agent → 使用自己的 Agent**。工作台停止调用自配 API，保留已有密钥和草稿。
 - **草稿在哪里？** 按 `Ctrl+L`（Mac 用 `⌘L`）查看本机档案。默认数据库是 `workbench.sqlite3`，Windows 保存在 `%LOCALAPPDATA%\IdeaWorkbench`，Mac 保存在 `~/Library/Application Support/IdeaWorkbench/`。其他账号在同目录的 `accounts/账号名/` 下。SQLite 文件未额外加密，请妥善保管。旧网页试用版保存在浏览器里的草稿不会自动迁移。
 
-[源码构建与桌面版说明](DESKTOP.md) · [命令行参考](CLI.md) · [版本与代码导航](docs/README.md)
+[源码构建与桌面版说明](DESKTOP.md) · [命令行参考](CLI.md) · [桌面版与 CLI 代码导航](docs/README.md)

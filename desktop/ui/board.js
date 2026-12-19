@@ -27,7 +27,7 @@ function sheet(p){
 }
 function boardView(p){
  const seed=p.seed??p.ids[0]
- return `${typeof macTools==='function'?macTools(p):''}<div class="board">${sheet(p).map((b,i)=>`
+ return `${macTools(p)}<div class="board">${sheet(p).map((b,i)=>`
   <article class="cell" data-cell="${i}">
     <div class="row"><h3><em>0${i+1}</em>${dimensions[i][0]}</h3>${control('deep','深挖 '+symbol('arrow',15),'plain',i)}</div>
     <textarea aria-label="${dimensions[i][0]}" placeholder="${dimensions[i][1]}">${safe(b.text)}</textarea>
@@ -41,7 +41,7 @@ function bindBoard(p){
    el.onclick=e=>{if(!e.target.closest('textarea,button'))actions.deep(i)}
    el.querySelector('textarea').oninput=e=>{
      sheet(p)[i].text=e.target.value;persist()
-     $('#status').textContent=durable?'已保存到本机':'仅当前页面可用'
+     $('#status').textContent='保存中…'
    }
  })
 }

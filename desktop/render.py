@@ -1,31 +1,51 @@
-"""Compose the desktop page from the same UI and packaged source snapshots."""
+"""Build the self-contained WebView page used by both desktop apps."""
 import base64
 import hashlib
+import json
 from pathlib import Path
 import sys
+from urllib.parse import urlsplit
 
 root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(root))
-from mvp import build
+UI = root / "desktop/ui"
+SAMPLES = root / "samples"
+MODULES = ("app", "notes", "controls", "live", "board", "frontend", "access", "guide")
 
 
-def read(file):
-    return (root / 'desktop' / file).read_text(encoding="utf-8")
+def samples():
+    batch = json.loads((SAMPLES / "batch.json").read_text(encoding="utf-8"))
+    findings = json.loads((SAMPLES / "findings.json").read_text(encoding="utf-8"))
+    index = {item["key"]: item for item in batch["dataset"]}
+    assert len(index) == len(batch["dataset"])
+    for item in index.values():
+        url = urlsplit(item["url"])
+        assert url.scheme == "https" and url.hostname == "www." + item["platform"] + ".com"
+    for finding in findings:
+        for key, number, *_ in finding["refs"]:
+            source = index[key]
+            if number is not None:
+                assert 0 <= number < len(source["comments"])
+                assert source["comments"][number]["text"] not in ("[deleted]", "[removed]")
+    return batch, findings
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
 def render(platform="mac"):
     if platform not in ("mac", "windows"):
         raise ValueError(platform)
-    html = build.build()
-    js = "\n".join(read(file) for file in ("frontend.js", "access.js", "guide.js"))
-    css = read("frontend.css")
+    batch, findings = samples()
+    scripts = [f"const batch={encode(batch)},findings={encode(findings)};"]
+    html = (UI / "theme.html").read_text(encoding="utf-8")
+    css = (UI / "design.css").read_text(encoding="utf-8") + (UI / "frontend.css").read_text(encoding="utf-8")
     if platform == "windows":
-        js = read("windows/bridge.js") + "\n" + js
+        scripts.append((root / "desktop/windows/bridge.js").read_text(encoding="utf-8"))
         html = html.replace("⌘ K", "Ctrl K")
         css += '\n:root{--ui:"Segoe UI","Microsoft YaHei UI",sans-serif}.search kbd{white-space:nowrap}'
-    html = html.replace('</style>', css + '</style>', 1)
-    html = html.replace("function stage(){", js + "\nfunction stage(){", 1)
-    html = html.replace("收藏和草稿只存在当前浏览器。", "收藏与草稿保存在本机账号中。")
+    scripts.extend((UI / (name + ".js")).read_text(encoding="utf-8") for name in MODULES)
+    html = html.replace("/*__DESIGN__*/", css, 1).replace("/*__APP__*/", "\n".join(scripts), 1)
     assert 'async function macBoot()' in html and 'id="accountPane"' in html
     assert html.count("<script>") == 1
     script = html.split("<script>", 1)[1].split("</script>", 1)[0]

@@ -9,3 +9,11 @@ __pycache__/
 
 # 灵感池导出的个人研究档案（含浏览器自动重命名的副本）
 idea-workbench-backup*.json
+
+# 桌面构建产物放在 Releases
+*.app/
+*.dmg
+*.dmg.sha256
+IdeaWorkbench-*-Windows-*.zip
+IdeaWorkbench-*-Windows-*.zip.sha256
+/windows-build/

@@ -1,16 +1,11 @@
 """Replay the local snapshot. This suite never uses a real key or network API."""
-import json
 import unittest
 from unittest.mock import patch
-if __package__:
-    from . import collector, build
-else:
-    import sys
-    from pathlib import Path
-    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-    from mvp import collector, build
 
-BATCH = json.loads(build.read('batch.json'))
+from desktop import render
+from providers import collector
+
+BATCH, FINDINGS = render.samples()
 DATA = BATCH['dataset']
 
 
@@ -34,7 +29,12 @@ def replay(host, path, token, body=None):
 
 class LocalTests(unittest.TestCase):
     def test_snapshot(self):
-        self.assertEqual(build.build(),build.read('index.html'))
+        for platform in ("mac", "windows"):
+            page = render.render(platform)
+            self.assertIn("const batch=" + render.encode(BATCH), page)
+            self.assertIn("findings=" + render.encode(FINDINGS), page)
+            self.assertNotIn("fetch('/collect'", page)
+            self.assertNotIn("localStorage", page)
         self.assertEqual(len(DATA),53)
         self.assertEqual(sum(len(s['comments']) for s in DATA),113)
         self.assertTrue(all(l['usd']==0 for l in BATCH['logs']))

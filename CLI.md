@@ -23,7 +23,7 @@ idea account status
 
 `demo` 展示 2026 年 12 月 18 日整理的九张实测卡，不联网也不写入资料库。加 `--save` 会把卡片和实际引用的原文存入当前账号，返回一个卡组 ID。账号状态检查只读本机配置，已配置不表示网络可用。
 
-默认账号 `default` 与原桌面版共用模型配置、系统密钥存储和 SQLite 档案。原网页试用版的浏览器数据仍留在原处。每个账号默认使用自己的 Agent，即使之前存过密钥也要主动选用 API。切换接入方式保留草稿和密钥。
+默认账号 `default` 与桌面版共用模型配置、系统密钥存储和 SQLite 档案。每个账号默认使用自己的 Agent，即使之前存过密钥也要主动选用 API。切换接入方式保留草稿和密钥。
 
 | 命令 | 用途 |
 |---|---|
@@ -93,7 +93,7 @@ Windows 主目录在 `%LOCALAPPDATA%\IdeaWorkbench`，Mac 主目录在 `~/Librar
 
 ## 可选 · 从源码运行 CLI
 
-保留整个仓库目录，包含 mvp 数据文件。在仓库根目录、使用 Python 3.12 运行以下命令。
+在 Mac 上进入仓库根目录，用 Python 3.12 运行以下命令。保留 `samples/`，离线示例和回放测试需要这里的资料。
 
 ```sh
 python3.12 -m venv .venv
@@ -103,4 +103,4 @@ mkdir -p "$HOME/.local/bin"
 ln -s "$PWD/idea" "$HOME/.local/bin/idea"
 ```
 
-若终端尚未将 `~/.local/bin` 加入 PATH，可直接用仓库中的 `./idea`。命令链接指向仓库目录，移动目录后需更新链接。离线测试用 `.venv/bin/python -m unittest -v test_cli mvp.test_mvp`。
+若终端尚未将 `~/.local/bin` 加入 PATH，可直接用仓库中的 `./idea`。命令链接指向仓库目录，移动目录后需更新链接。离线测试用 `.venv/bin/python -m unittest -v test_cli test_collector`。
