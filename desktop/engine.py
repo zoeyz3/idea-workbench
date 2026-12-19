@@ -6,7 +6,7 @@ from pathlib import Path
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-elif Path("/etc/ssl/cert.pem").is_file():
+elif sys.platform == "darwin" and Path("/etc/ssl/cert.pem").is_file():
     # The build machine's Python.framework CA path need not exist on a user's Mac.
     os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/cert.pem")
 from appkit import Problem
@@ -90,7 +90,7 @@ def dispatch(op, a):
         secrets_local.forget(a["kind"])
         return True
     if op == "collect":
-        from mvp.serve import collect, source
+        from mvp.collector import collect, source
         body = a["body"]
         if body.get("url"):
             for trip in store.get("ui",{}).get("trips",[]):
@@ -119,6 +119,9 @@ def dispatch(op, a):
 
 def main():
     os.umask(0o077)
+    if sys.platform == "win32" and sys.stdin and not sys.stdin.isatty():
+        # Windows pipes may contain an initial BOM from PowerShell or .NET.
+        sys.stdin.reconfigure(encoding="utf-8-sig")
     if sys.argv[1:] != ["--desktop-pipe"]:
         return cli.main()
     for line in sys.stdin:

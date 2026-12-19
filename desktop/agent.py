@@ -94,8 +94,15 @@ def import_cards(stream):
     return rec
 
 
+def powershell_path(path):
+    return "& '" + str(path).replace("'", "''") + "'"
+
+
 def cli_path():
     """Quote the running bundle's command, including installs outside /Applications."""
+    if sys.platform == "win32":
+        exe = Path(__file__).resolve().parents[2] / "idea.exe"
+        return powershell_path(exe) if exe.is_file() else "idea.exe"
     if not getattr(sys, "frozen", False):
         return "idea"
     path = Path(sys.executable).resolve()
@@ -107,10 +114,13 @@ def cli_path():
 
 def guide(name):
     cmd = cli_path() + " --account " + shlex.quote(name)
+    ingest = cmd + " --json agent import < cards.json"
+    if sys.platform == "win32":
+        ingest = "$OutputEncoding = [Text.UTF8Encoding]::new($false); Get-Content -Raw -Encoding UTF8 cards.json | " + cmd + " --json agent import"
     return {"account":name,"protocol":PROTOCOL,"transport":"local CLI",
             "check":cmd+" --json agent check <应用显示的测试码>",
             "offline":[cmd+" --json demo",cmd+" --json list",cmd+" --json show ID --sources",
-                       cmd+" --json agent import < cards.json",
+                       ingest,
                        cmd+" --json board 标题",cmd+" --json edit ID --version N --section counter --text 整格内容",
                        cmd+" open ID"],
             "import_format":{"title":"话题","cards":[{"text":"观察到的现象","pitch":"创作想法",

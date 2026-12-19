@@ -1,0 +1,16 @@
+灵感工作台 · Windows 10 / 11 x64
+
+1. 请先在资源管理器中右键 ZIP，选择「全部解压」。保留整个文件夹，双击 IdeaWorkbench.exe。
+2. 首次打开可直接翻卡。按 Ctrl+K 搜「挂件」，点「看依据」查看原文，再点「去磨想法」继续调研。
+3. 搜新话题时按 Ctrl+, 打开设置。选择自己的 Agent 或配置 API。
+   Agent 需要能在本机执行 PowerShell 并联网。按 Ctrl+Shift+A 复制测试命令，发送给 Agent。
+   测试通过后点「让 Agent 搜」，把任务复制给 Agent。话题留空可找近期热门讨论。
+   自配 API 时，Monid 用于检索，模型用于提炼和分析。调用外部服务可能产生费用。
+4. Ctrl+N 新建草稿，Ctrl+L 查看本机档案。数据保存在 %LOCALAPPDATA%\IdeaWorkbench。
+   密钥保存在当前 Windows 用户的凭据管理器。数据库没有额外加密。
+5. idea.exe 是给 Agent 和终端用的工具。升级时退出应用，解压新版到新目录，重新复制 Agent 指令。
+   程序不需要管理员权限。请从项目官方发布页下载，并核对 SHA-256 校验值。
+   如果无法启动，检查系统有无 .NET Framework 4.8 及 Microsoft Edge WebView2 运行时。
+   https://developer.microsoft.com/microsoft-edge/webview2/
+   https://dotnet.microsoft.com/download/dotnet-framework/net48
+更多帮助 https://github.com/zoeyz3/idea-workbench

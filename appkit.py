@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
-CONFIG = json.loads((ROOT / "config/research.json").read_text())
+CONFIG = json.loads((ROOT / "config/research.json").read_text(encoding="utf-8"))
 SECTIONS = {"pain":"真实痛感与现行做法", "alternatives":"已浮现的现有方案与竞品",
             "counter":"冷水与反面声音", "hypotheses":"有启发的切入假设"}
 

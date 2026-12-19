@@ -1,6 +1,7 @@
 """Local CLI. Commands use the same evidence, versions and service clients as the desktop app."""
 import argparse
 import json
+import os
 import sqlite3
 import sys
 import subprocess
@@ -23,10 +24,10 @@ def parser():
     cmds = p.add_subparsers(dest="cmd", title="工作台")
     setup = cmds.add_parser("setup", help="创建或切换账号，隐藏输入两把 API 密钥")
     setup.add_argument("name", nargs="?")
-    acct = cmds.add_parser("account", help="管理本机 API 账号和钥匙串")
+    acct = cmds.add_parser("account", help="管理本机 API 账号和密钥")
     sub = acct.add_subparsers(dest="action", required=True)
     sub.add_parser("list", help="列出账号，星号为当前账号")
-    status = sub.add_parser("status", help="查看账号和接入方式，默认不读取钥匙串")
+    status = sub.add_parser("status", help="查看账号和接入方式，默认不读取密钥")
     status.add_argument("--check-keys", action="store_true", help="仅 API 模式下主动检查密钥，可能出现系统授权窗口")
     sub.add_parser("mode", help="选择自己的 Agent 或自行配置 API").add_argument("mode", choices=accounts.MODES)
     add = sub.add_parser("add", help="创建并切换到独立账号")
@@ -68,7 +69,7 @@ def parser():
     deep.add_argument("section", choices=SECTIONS, help=" / ".join(k+" "+v for k,v in SECTIONS.items()))
     deep.add_argument("question")
     deep.add_argument("--local", action="store_true", help="只用已有证据调用模型，不再抓取")
-    cmds.add_parser("open",help="在 Mac 应用中打开指定草稿或卡组").add_argument("id",nargs="?")
+    cmds.add_parser("open",help="在桌面应用中打开指定草稿或卡组").add_argument("id",nargs="?")
     edit = cmds.add_parser("edit",help="编辑四格或创作草稿，留下新版本")
     edit.add_argument("id")
     edit.add_argument("--section",choices=SECTIONS)
@@ -108,8 +109,8 @@ def account_cmd(a, name):
 
 def demo(save):
     base = ROOT / "mvp"
-    rows = json.loads((base/"findings.json").read_text())
-    sources = {r["key"]:r for r in json.loads((base/"batch.json").read_text())["dataset"]}
+    rows = json.loads((base/"findings.json").read_text(encoding="utf-8"))
+    sources = {r["key"]:r for r in json.loads((base/"batch.json").read_text(encoding="utf-8"))["dataset"]}
     evidence, cards = {}, []
     for row in rows:
         refs = []
@@ -180,17 +181,24 @@ def run(a):
     if a.cmd == "open":
         if name != accounts.current():
             raise Problem("请先用 account use 切换到对应桌面账号。")
-        path = Path.home() / "Applications" / "灵感工作台.app"
-        if getattr(sys, "frozen", False):
-            path = next((p for p in Path(sys.executable).parents if p.suffix==".app"),path)
-        if not path.is_dir():
-            raise Problem("请先将灵感工作台.app 安装到用户的 Applications 文件夹。")
+        if sys.platform == "win32":
+            path = ROOT.parent / "IdeaWorkbench.exe"
+            if not path.is_file():
+                raise Problem("请先解压完整的 Windows 版，保留应用与运行环境的目录结构。")
+        else:
+            path = Path.home() / "Applications" / "灵感工作台.app"
+            if getattr(sys, "frozen", False):
+                path = next((p for p in Path(sys.executable).parents if p.suffix==".app"),path)
+            if not path.is_dir():
+                raise Problem("请先将灵感工作台.app 安装到用户的 Applications 文件夹。")
         if a.id:
             item=record(a.id)
             if item["saved"] or item["kind"] not in ("signal","idea") or item["data"].get("closed"):
                 raise Problem("请选择使用中的卡组或草稿。")
             store.select_record(item["id"])
-        if subprocess.run(["/usr/bin/open",str(path)]).returncode:
+        if sys.platform == "win32":
+            os.startfile(path)
+        elif subprocess.run(["/usr/bin/open",str(path)]).returncode:
             raise Problem("无法打开桌面应用。")
         return {"opened":str(path),"id":a.id}
     if a.cmd == "list":

@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import sys
 import shutil
 import sqlite3
 import uuid
@@ -8,7 +10,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from appkit import now, Problem, https
 
-DATA = Path.home() / "Library/Application Support/IdeaWorkbench"
+def user_root():
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+        if not base.is_absolute():
+            raise Problem("无法确定当前 Windows 用户的本地数据目录。")
+        return base / "IdeaWorkbench"
+    return Path.home() / "Library/Application Support/IdeaWorkbench"
+
+
+DATA = user_root()
 SCHEMA_VERSION = 1
 
 @contextmanager

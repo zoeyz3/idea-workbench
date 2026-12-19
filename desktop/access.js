@@ -35,7 +35,7 @@ async function settings(create=false){
    $('#methodBody').innerHTML=`
     <label class="entry">模型供应商<select id="providerName" ${create?'':'disabled'}>${['deepseek','openai','openrouter'].map(k=>`<option value="${k}" ${k===info.provider?'selected':''}>${{deepseek:'DeepSeek',openai:'OpenAI',openrouter:'OpenRouter'}[k]}</option>`).join('')}</select></label>
     ${inputField('modelName','模型 ID',info.model)}${row('monid','Monid API Key')}${row('model','模型 API Key')}
-    <p class="hint">Monid 用于找素材，模型用于分析。密钥保存在 macOS 钥匙串。更换供应商请新建账号。</p>
+    <p class="hint">Monid 用于找素材，模型用于分析。密钥保存在 ${vaultName}。更换供应商请新建账号。</p>
     <div class="row">${submit(configured?'保存设置':'保存并使用 API')}${configured?control('keyStatus','检查密钥状态','plain'):''}</div>`
    $('#providerName').onchange=()=>{$('#modelName').value=''}
  }

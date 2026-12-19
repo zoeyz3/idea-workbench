@@ -1,5 +1,8 @@
-// Only included in the signed Mac bundle. No HTTP service and no user-supplied commands.
-const pipe=window.webkit.messageHandlers.workbench
+// Private desktop bridge. No HTTP service or shell evaluation.
+const onWindows=typeof windowsPipe==='function'
+const pipe=onWindows?windowsPipe():window.webkit.messageHandlers.workbench
+const vaultName=onWindows?'Windows 凭据管理器':'macOS 钥匙串'
+const terminalName=onWindows?'PowerShell 命令':'终端命令'
 let profile,localRecords=[],lastStamp='',pending=false,writing=null,autosave,paused=false,ticking=false,loading=true
 const originals=new Map()
 const uid=()=>crypto.randomUUID().replaceAll('-','')

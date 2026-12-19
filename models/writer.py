@@ -6,8 +6,8 @@ from storage import db
 
 HOSTS = {"deepseek":"https://api.deepseek.com","openai":"https://api.openai.com","openrouter":"https://openrouter.ai/api"}
 MODEL = CONFIG["model"]
-PROMPT = (ROOT / "prompts/board.txt").read_text()
-SIGNAL_PROMPT = (ROOT / "prompts/radar.txt").read_text()
+PROMPT = (ROOT / "prompts/board.txt").read_text(encoding="utf-8")
+SIGNAL_PROMPT = (ROOT / "prompts/radar.txt").read_text(encoding="utf-8")
 CATEGORIES = ("competitor","pricing","format","other")
 
 def call(system, content, limit):
@@ -96,7 +96,7 @@ def signals(topic, items, cap=6):
 def model_settings():
     file = db.DATA / "model.json"
     try:
-        data = json.loads(file.read_text()) if file.exists() else {"base":HOSTS[MODEL["provider"]]+"/v1","name":MODEL["name"]}
+        data = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {"base":HOSTS[MODEL["provider"]]+"/v1","name":MODEL["name"]}
         if (isinstance(data, dict) and data.get("base") in [host+"/v1" for host in HOSTS.values()]
                 and isinstance(data.get("name"), str) and data["name"].strip()):
             return {"base":data["base"], "name":data["name"]}

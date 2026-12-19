@@ -24,7 +24,7 @@ MODES = ("agent", "api")
 def mode(name):
     # Never infer consent to use the Keychain from a pre-existing model config.
     path = folder(name) / "access-mode"
-    return "api" if path.is_file() and path.read_text().strip() == "api" else "agent"
+    return "api" if path.is_file() and path.read_text(encoding="utf-8").strip() == "api" else "agent"
 
 
 def set_mode(name, value):
@@ -41,12 +41,14 @@ def require_api(name):
 def validate(name):
     if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", name):
         raise Problem("账号名限 1–40 个小写字母、数字、下划线或连字符，首位用字母或数字。")
+    if sys.platform == "win32" and re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", name):
+        raise Problem("该名称是 Windows 保留名称，请换一个账号名。")
     return name
 
 
 def current():
     path = ROOT / ACTIVE
-    return validate(path.read_text().strip()) if path.exists() else DEFAULT
+    return validate(path.read_text(encoding="utf-8").strip()) if path.exists() else DEFAULT
 
 
 def folder(name):
@@ -55,7 +57,7 @@ def folder(name):
         return ROOT
     parent = ROOT / PROFILES
     path = parent / name
-    if parent.is_symlink() or path.is_symlink():
+    if any(p.is_symlink() or (sys.platform == "win32" and p.is_junction()) for p in (parent, path)):
         raise Problem("账号目录不能是符号链接。")
     return path
 
@@ -72,14 +74,14 @@ def names():
 
 def write(path, contents):
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
-        tmp = Path(f.name)
-        try:
-            f.write(contents)
-            f.flush()
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False)
+    try:
+        with tmp:
+            tmp.write(contents)
+        # On Windows a file must be closed before replacing its destination.
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
 
 
 def activate(name, remember=False):

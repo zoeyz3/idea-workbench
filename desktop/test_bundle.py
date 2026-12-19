@@ -9,13 +9,14 @@ from tempfile import TemporaryDirectory
 
 
 def verify(exe):
+    exe = exe.resolve()
     with TemporaryDirectory() as home:
-        env=dict(os.environ,HOME=home)
+        env=dict(os.environ,HOME=home,LOCALAPPDATA=home,USERPROFILE=home)
         def run(*args,error=False,data=None):
-            result=subprocess.run([str(exe),"--json",*args],input=data,capture_output=True,text=True,env=env,timeout=15)
+            result=subprocess.run([str(exe),"--json",*args],input=data,capture_output=True,encoding="utf-8",env=env,timeout=15)
             assert result.returncode==(1 if error else 0),result.stderr
             return json.loads(result.stderr if error else result.stdout)
-        with subprocess.Popen([str(exe),"--desktop-pipe"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,env=env) as rpc:
+        with subprocess.Popen([str(exe),"--desktop-pipe"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,encoding="utf-8",env=env) as rpc:
             def call(op,**kw):
                 rpc.stdin.write(json.dumps(dict(op=op,args=dict(account="default",**kw)))+"\n")
                 rpc.stdin.flush()
@@ -25,10 +26,16 @@ def verify(exe):
             try:
                 boot=call("boot")
                 assert not boot["projects"] and boot["profile"]["mode"]=="agent"
-                command=shlex.split(boot["profile"]["cli"].replace('"$HOME"',shlex.quote(home)))
-                assert len(command)==1 and Path(command[0]).samefile(exe)
-                example=shlex.split(run("agent")["offline"][0].replace('"$HOME"',shlex.quote(home)))
-                assert example==command+["--account","default","--json","demo"]
+                cli=boot["profile"]["cli"]
+                if sys.platform == "win32":
+                    assert cli=="& '"+str(exe).replace("'","''")+"'"
+                    assert run("agent")["offline"][0]==cli+" --account default --json demo"
+                    example=[str(exe),"--account","default","--json","demo"]
+                else:
+                    command=shlex.split(cli.replace('"$HOME"',shlex.quote(home)))
+                    assert len(command)==1 and Path(command[0]).samefile(exe)
+                    example=shlex.split(run("agent")["offline"][0].replace('"$HOME"',shlex.quote(home)))
+                    assert example==command+["--account","default","--json","demo"]
                 assert json.loads(subprocess.check_output(example,env=env,timeout=15))["data"]["sample"]
                 assert "keys" not in run("account","status")
                 assert "Agent" in run("search","test",error=True)["error"]
