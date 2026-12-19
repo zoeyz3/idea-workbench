@@ -9,13 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-demo.mp4">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/idea-workbench-poster.webp">
-      <img src="docs/screenshots/idea-workbench-demo.webp" width="880" alt="下一个产品做什么好？从两条问购买链接的评论，想到做一份视频同款清单，再用一条视频试试有没有人点开。点击下载有声演示。">
-    </picture>
-  </a><br>
-  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-demo.mp4">下载有声演示</a> · 24.5 秒 · 1080p MP4 · 约 15 MB
+  <img src="docs/screenshots/idea-workbench-demo.gif" width="800" alt="灵感工作台演示。翻开灵感卡，查看观众追问购买链接的原话，想到做一份视频同款清单，再用四格白板规划怎样验证这个点子。">
 </p>
 
 <p align="center">
