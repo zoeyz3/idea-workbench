@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg"><img src="docs/screenshots/download-mac.svg" width="224" alt="下载 Mac 桌面版（DMG）"></a>
-  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1-windows.1/IdeaWorkbench-0.3.1-Windows-x64.zip"><img src="docs/screenshots/download-windows.svg" width="224" alt="下载 Windows 桌面版（ZIP）"></a><br>
-  <a href="https://github.com/zoeyz3/idea-workbench/releases/tag/v0.3.1">macOS 13+ · Apple 芯片</a>　·　<a href="https://github.com/zoeyz3/idea-workbench/releases/tag/v0.3.1-windows.1">Windows 10 / 11 · x64</a><br>
+  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.4.0/IdeaWorkbench-0.4.0-macOS-arm64.dmg"><img src="docs/screenshots/download-mac.svg" width="224" alt="下载 Mac 桌面版（DMG）"></a>
+  <a href="https://github.com/zoeyz3/idea-workbench/releases/download/v0.4.0/IdeaWorkbench-0.4.0-Windows-x64.zip"><img src="docs/screenshots/download-windows.svg" width="224" alt="下载 Windows 桌面版（ZIP）"></a><br>
+  <a href="https://github.com/zoeyz3/idea-workbench/releases/tag/v0.4.0">macOS 13+ · Apple 芯片</a>　·　<a href="https://github.com/zoeyz3/idea-workbench/releases/tag/v0.4.0">Windows 10 / 11 · x64</a><br>
   配置 Monid 和模型服务，就能从真实讨论中提炼产品机会。灵感和草稿保存在这台电脑上。
 </p>
 
@@ -78,19 +78,19 @@
 
 ### Windows 10 / 11 · x64
 
-1. [下载 Windows 版 ZIP（约 12 MB）](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1-windows.1/IdeaWorkbench-0.3.1-Windows-x64.zip)。右键压缩包，选 **全部解压**。
+1. [下载 Windows 版 ZIP](https://github.com/zoeyz3/idea-workbench/releases/download/v0.4.0/IdeaWorkbench-0.4.0-Windows-x64.zip)。右键压缩包，选 **全部解压**。
 2. 打开解压后的文件夹，双击 **`IdeaWorkbench.exe`**。保留整个文件夹，`idea.exe` 是给 Agent 和终端用的工具。
 3. 按 `Ctrl+K` 搜「挂件」，点 **看依据 → 去磨想法**。要搜新话题，按 `Ctrl+,` 配置 Monid 和模型。
 
-程序未做代码签名，请核对发布来源和 [SHA-256 校验文件](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1-windows.1/IdeaWorkbench-0.3.1-Windows-x64.zip.sha256)。如果提示缺少组件，可以从微软安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 或 [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48)。升级时先退出，解压新版到新文件夹，重新复制 Agent 指令。
+程序未做代码签名，请核对发布来源和 [SHA-256 校验文件](https://github.com/zoeyz3/idea-workbench/releases/download/v0.4.0/IdeaWorkbench-0.4.0-Windows-x64.zip.sha256)。如果提示缺少组件，可以从微软安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 或 [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48)。升级时先退出，解压新版到新文件夹，重新复制 Agent 指令。
 
 ### macOS 13 及以上 · Apple 芯片
 
-1. [下载灵感工作台 0.3.1（DMG）](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg)，双击下载好的文件。
+1. [下载灵感工作台 0.4.0（DMG）](https://github.com/zoeyz3/idea-workbench/releases/download/v0.4.0/IdeaWorkbench-0.4.0-macOS-arm64.dmg)，双击下载好的文件。
 2. 把左侧的 **灵感工作台** 拖到右侧的 **Applications（应用程序）** 文件夹。复制完成后，在访达里推出安装镜像。
 3. 在访达按 `⌘⇧A` 打开「应用程序」，双击 **灵感工作台**。应用已内置运行环境和 Agent 工具，无需安装 Python、配置终端或启动浏览器。
 
-> **首次打开**　此版本仅在本机签名，未经 Apple Developer ID 签名或公证。若 macOS 提示无法验证开发者，请先核对下载来源和[校验文件](https://github.com/zoeyz3/idea-workbench/releases/download/v0.3.1/IdeaWorkbench-0.3.1-macOS-arm64.dmg.sha256)，确认信任后再参考 [Apple 的官方说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。若系统提示有恶意软件或文件损坏，请停止安装。
+> **首次打开**　此版本仅在本机签名，未经 Apple Developer ID 签名或公证。若 macOS 提示无法验证开发者，请先核对下载来源和[校验文件](https://github.com/zoeyz3/idea-workbench/releases/download/v0.4.0/IdeaWorkbench-0.4.0-macOS-arm64.dmg.sha256)，确认信任后再参考 [Apple 的官方说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。若系统提示有恶意软件或文件损坏，请停止安装。
 
 **从旧版升级**　先退出旧版，再复制新版。以前安装在 `~/Applications` 的用户也可以把新版拖到原位置。请从刚安装的位置打开应用，避免误开旧版。替换应用会保留本机账号和草稿。Mac 从钥匙串版升级后，请重新填写一次密钥。
 

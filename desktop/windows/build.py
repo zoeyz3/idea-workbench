@@ -16,7 +16,7 @@ ROOT = SRC.parents[1]
 sys.path.insert(0, str(ROOT))
 from desktop.render import render
 
-NAME = "IdeaWorkbench-0.3.1-Windows-x64"
+NAME = "IdeaWorkbench-0.4.0-Windows-x64"
 ENGINE = (
     "cli.py", "accounts.py", "appkit.py", "secrets_local.py", "storage/db.py",
     "config/research.json", "prompts/board.txt", "prompts/radar.txt", "prompts/screen.txt", "models/writer.py",

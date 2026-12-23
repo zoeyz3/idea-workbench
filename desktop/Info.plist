@@ -6,8 +6,8 @@
 <key>CFBundleDisplayName</key><string>灵感工作台</string>
 <key>CFBundleExecutable</key><string>Workbench</string>
 <key>CFBundleIconFile</key><string>Workbench</string>
-<key>CFBundleShortVersionString</key><string>0.3.1</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>

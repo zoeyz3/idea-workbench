@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Reflection;
 
-[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
 [assembly: AssemblyProduct("Idea Workbench")]
 [assembly: AssemblyTitle("灵感工作台")]
 
