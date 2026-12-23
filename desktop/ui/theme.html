@@ -342,7 +342,8 @@ function bindSearch(){
 function nav(){
  document.body.dataset.page=page;
  $('footer').innerHTML=control('about','<i></i> '+summary(),'local')+'<span><kbd>←</kbd> <kbd>→</kbd> 翻卡</span>';
- const tabs=[['discover','找灵感'],['desk','磨想法'],['saved','灵感池']].map(([key,title])=>control(key,title+(key==='saved'&&state.saved.length?`<small>${state.saved.length}</small>`:''),page===key?'active':'')).join('');
+ const total=poolCount()
+ const tabs=[['discover','找灵感'],['desk','磨想法'],['saved','灵感池']].map(([key,title])=>control(key,title+(key==='saved'&&total?`<small>${total}</small>`:''),page===key?'active':'')).join('');
  $('header').innerHTML=`<div class="bar">${control('home',star('satellite')+'<span>灵感工作台</span>','brand')}<nav>${tabs}</nav><div class="utils">${searchBar()}${control('settings',symbol('gear',19),'tool','','设置')}</div></div>`;
  bindSearch();
 }
@@ -354,20 +355,20 @@ function back(){
 function stage(){
  if(!cards.length)return noMatch();
  const id=cards[pos],total=cards.length,marked=state.saved.includes(id);
- seen.add(id);const left=total-seen.size;
+ seen.add(id);
  if(!state.views.includes(id)){state.views.push(id);persist()}
- const drawText=left?'再抽一张':total>1?'重新洗牌':'回到综合';
+ const [drawText,drawHint]=deckLabel();
  return `<section class="stage">
  <aside class="pile"><button class="stack" aria-label="${drawText}" data-act="draw">${back().repeat(3)}</button>
- <span class="remaining">${left?'<b>'+left+'</b><i>/</i>'+total+' 张待抽':'已翻完 '+total+' 张'}</span>
+ <span class="remaining" role="status">${drawHint}</span>
  ${control('draw',symbol('shuffle',17)+drawText,'draw chrome')}</aside>
  <section class="center"><div class="frame">
  ${star('nova','glint one')}${star('nova','glint two')}${star('nova','glint three')}
- <button class="turn prev" data-act="prev" aria-label="上一张" ${!historyStack.length&&pos===0?'disabled':''}>${symbol('left',21)}</button>
+ <button class="turn prev" data-act="prev" aria-label="上一张" ${!historyStack.length&&!deck.before?'disabled':''}>${symbol('left',21)}</button>
  ${face(id)}
- <button class="turn next" data-act="next" aria-label="下一张" ${total<2?'disabled':''}>${symbol('right',21)}</button>
+ <button class="turn next" data-act="next" aria-label="下一张" >${symbol('right',21)}</button>
  </div>
- <div class="cardActions">${control('save',symbol(marked?'tick':'bookmark',17)+(marked?'已收藏':'收入卡册'),'ghost '+(marked?'marked':''),id)}
+ <div class="cardActions">${control('save',symbol(marked?'tick':'bookmark',17)+(marked?'已收藏':'收入灵感池'),'ghost '+(marked?'marked':''),id)}
  ${control('one','去磨想法 '+symbol('arrow',17),'primary',id)}</div></section>
  <aside class="companion">${companion()}<button data-act="pass" data-id="${id}" class="pass">${state.skip.includes(id)?"恢复推荐":"没感觉，换一张"}</button></aside></section>`;
 }
@@ -394,15 +395,10 @@ function discover(){
  card.onpointerleave=()=>resetFoil(card);
  let sx,sy;
  card.ontouchstart=e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY};
- card.ontouchend=e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.7&&cards.length>1)actions[dx<0?'next':'prev']()};
+ card.ontouchend=e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.7&&cards.length)actions[dx<0?'next':'prev']()};
 }
-function collection(){
- main.innerHTML=`<section class="album"><div class="row"><h2>我的卡册 <small>${state.saved.length}</small></h2>${control('discover','继续抽卡 '+symbol('arrow',16),'line')}</div>
- ${state.saved.length?'<section class="albumgrid">'+state.saved.map(id=>`<div><button class="pocket" data-act="detail" data-id="${id}" aria-label="查看依据">${face(id,true)}</button>
- <div class="row">${control('save','移出卡册','plain',id)}${control('one','加入草稿 '+symbol('add',15),'plain',id)}</div></div>`).join('')+'</section>':'<div class="empty">'+star('emblem')+'<p>还没有收藏的卡片</p>'+control('discover','去抽一张','primary')+'</div>'}</section>`;
-}
-function turn(n,mode='next'){if(n===pos)return;flightMode=mode;historyStack.push(pos);pos=n;side=0;anim=true;discover()}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;$('#toast').replaceChildren();actions[b.dataset.act](Number(b.dataset.id))});
+function turn(n,mode='next'){if(n===pos)return;flightMode=mode;historyStack.push(pos);pos=n;side=0;anim=true;discover();if(mode!=='forward')requestBatchAfterDeck(false)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;$('#toast').replaceChildren();actions[b.dataset.act](b.dataset.uid??Number(b.dataset.id))});
 document.addEventListener('keydown',e=>{
  if(panel.open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#q').select();return}

@@ -28,8 +28,10 @@ def parser():
     sub = acct.add_subparsers(dest="action", required=True)
     sub.add_parser("list", help="列出账号，星号为当前账号")
     status = sub.add_parser("status", help="查看账号和接入方式，默认不读取密钥")
-    status.add_argument("--check-keys", action="store_true", help="仅 API 模式下主动检查密钥，可能出现系统授权窗口")
-    sub.add_parser("mode", help="选择自己的 Agent 或自行配置 API").add_argument("mode", choices=accounts.MODES)
+    status.add_argument("--check-keys", action="store_true", help="检查已启用服务的本机密钥，只返回有无")
+    mode = sub.add_parser("mode", help="选择分析方式和数据来源")
+    mode.add_argument("mode", choices=accounts.MODES)
+    mode.add_argument("--source", choices=accounts.SOURCES, help="默认 Agent 自搜，模型 API 配 Monid")
     add = sub.add_parser("add", help="创建并切换到独立账号")
     add.add_argument("name")
     add.add_argument("--provider", choices=writer.HOSTS, default="deepseek")
@@ -45,13 +47,16 @@ def parser():
     agent_cmd = cmds.add_parser("agent",help="查看本机 Agent 用法，或向应用发送测试回执")
     agent_actions = agent_cmd.add_subparsers(dest="agent_action")
     agent_actions.add_parser("check",help="发送一次测试回执").add_argument("code")
-    agent_actions.add_parser("import",help="从标准输入接收带原文链接的 JSON 灵感卡组")
+    ingest = agent_actions.add_parser("import",help="从标准输入接收 JSON 卡组或原始资料")
+    form = ingest.add_mutually_exclusive_group()
+    form.add_argument("--from", dest="batch_id", help="仅引用指定原始批次的证据编号")
+    form.add_argument("--raw",action="store_true",help="只导入原文，留待模型分析")
     demo = cmds.add_parser("demo", help="离线查看实测样本，不调用 API")
     demo.add_argument("--save", action="store_true", help="加入当前账号的本地库")
     ask = cmds.add_parser("ask", help="直接调用当前模型，可能计费")
     ask.add_argument("question")
     search = cmds.add_parser("search", help="搜三平台，已配置模型时自动提炼灵感")
-    search.add_argument("topic", nargs="?", default="", help="不填则使用配置的热门主题")
+    search.add_argument("topic", nargs="?", default="", help="不填则从公开求助和讨论中探索新问题")
     search.add_argument("--raw", action="store_true", help="按原词检索，不调用模型")
     cmds.add_parser("list", help="列出本机档案")
     show = cmds.add_parser("show", help="查看卡片或四格，可使用 ID 前缀")
@@ -63,7 +68,9 @@ def parser():
     board.add_argument("title")
     board.add_argument("--from", dest="source", metavar="ID", help="来源卡组")
     board.add_argument("--card", type=int, default=1, help="第几张卡，从 1 开始")
-    cmds.add_parser("research", help="联网检索，调用 AI 建立四格首轮分析").add_argument("id")
+    research = cmds.add_parser("research", help="调用模型建立四格首轮分析")
+    research.add_argument("id")
+    research.add_argument("--local", action="store_true", help="仅分析已有证据，仍调用模型")
     deep = cmds.add_parser("deepen", help="仅补查指定格，新增一个版本")
     deep.add_argument("id")
     deep.add_argument("section", choices=SECTIONS, help=" / ".join(k+" "+v for k,v in SECTIONS.items()))
@@ -94,9 +101,9 @@ def account_cmd(a, name):
     if a.action == "status":
         return accounts.describe(name, check_keys=a.check_keys)
     if a.action == "mode":
-        accounts.set_mode(name, a.mode)
+        accounts.set_mode(name, a.mode, a.source)
         return accounts.describe(name)
-    accounts.require_api(name)
+    accounts.require_api(name, getattr(a,"kind","model"))
     if a.action == "model":
         accounts.set_model(name, accounts.describe(name)["provider"], a.model)
         return accounts.describe(name)
@@ -137,6 +144,8 @@ def demo(save):
 
 
 def record(prefix):
+    if len(prefix)==32:
+        return db.record(prefix)
     matches = [r["id"] for r in db.listing() if prefix and r["id"].startswith(prefix)]
     if len(matches) != 1:
         raise Problem("档案编号不存在或前缀不唯一，请用 idea list 核对。")
@@ -146,6 +155,28 @@ def record(prefix):
 def ready(kind):
     if not secrets_local.key(kind):
         raise Problem(f"还未配置 {kind}，请运行 idea account key {kind}。")
+
+
+def check_agent(code, name):
+    path = db.DATA / "workbench.sqlite3"
+    try:
+        path.stat()
+        return agent.acknowledge(code, name)
+    except FileNotFoundError:
+        raise Problem("请先在桌面版打开「Agent 接入」。") from None
+    except (PermissionError, sqlite3.Error) as exc:
+        # SQLite keeps the primary result in the low byte of an extended code.
+        reason = getattr(exc, "sqlite_errorcode", 0) & 0xff
+        denied = isinstance(exc, PermissionError) or reason in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_PERM)
+        if reason in (sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR):
+            denied = not (os.access(path, os.R_OK | os.W_OK) and os.access(db.DATA, os.W_OK))
+        if not denied:
+            raise
+        raise Problem(
+            f"无法写入测试回执。请检查工作台目录「{db.DATA}」及数据库的读写权限。"
+            "如果 Agent 受沙盒限制，请仅授权本次 agent check 命令后重试。"
+            "测试码过期后请在「Agent 接入」中点「重新生成」。"
+        ) from None
 
 
 def run(a):
@@ -159,14 +190,17 @@ def run(a):
         if a.agent_action == "import":
             if sys.stdin.isatty():
                 raise Problem("请用 idea --json agent import < cards.json 导入卡组。")
-            return agent.import_cards(sys.stdin)
+            return agent.import_cards(sys.stdin, raw_only=a.raw, batch_id=a.batch_id)
         if a.agent_action == "check":
-            if not (db.DATA / "workbench.sqlite3").exists():
-                raise Problem("请先在桌面版打开「Agent 接入」。")
-            return agent.acknowledge(a.code,name)
-        return dict(agent.guide(name), mode=accounts.mode(name))
-    if a.cmd in ("search","ask","research","analyze","deepen"):
+            return check_agent(a.code, name)
+        mode, source = accounts.access(name)
+        return dict(agent.guide(name), mode=mode, source=source)
+    if a.cmd=="search":
+        accounts.require_api(name,"monid")
+    if a.cmd in ("ask","research","analyze","deepen"):
         accounts.require_api(name)
+        if a.cmd in ("research","deepen") and not a.local:
+            accounts.require_api(name,"monid")
     if a.cmd == "ask":
         prompt = workspace.require(a.question, "问题")
         result = writer.call('以中文简洁回答创作问题，区分事实和推测。只输出 JSON 对象，answer 字段为答复。', prompt, 1500)
@@ -175,7 +209,11 @@ def run(a):
         return {"answer":result["answer"], "account":name, "model":writer.model_settings()["name"]}
     if a.cmd == "demo" and not a.save:
         return demo(False)
-    db.init(recover=False)
+    if a.cmd=="show":
+        if not (db.DATA / "workbench.sqlite3").is_file():
+            raise Problem("当前账号还没有本机档案。")
+    else:
+        db.init(recover=False)
     if a.cmd == "demo":
         return demo(True)
     if a.cmd == "open":
@@ -205,7 +243,7 @@ def run(a):
         return db.listing()
     if a.cmd == "search":
         ready("monid")
-        raw = a.raw or not secrets_local.key("model")
+        raw = a.raw or accounts.mode(name)=="agent" or not secrets_local.key("model")
         rec, _ = flow.radar(a.topic, raw=raw)
     elif a.cmd == "board":
         if not a.source and a.card != 1:
@@ -224,7 +262,7 @@ def run(a):
         items = db.evidence_map(data["evidence"])
         if not items:
             raise Problem("没有可分析的素材。")
-        result = writer.signals(rec["title"], items)
+        result = writer.signals(rec["title"], items, scenes=data.get("coverage",{}).get("scenes"))
         result.update(created=now(), evidence=list(items), source=rec["id"], raw_only=False)
         flow._support(result["cards"], items)
         return flow._save(dict(id=db.uid(), kind="signal", title=rec["title"], saved=False, data=result))
@@ -234,12 +272,12 @@ def run(a):
         initial = a.cmd=="research"
         if initial and any(v.get("note") in ("首轮收集","首轮建档","定向补查") for v in data["versions"]):
             raise Problem("已有分析版本，请用 deepen 指定要补查的一格。")
-        local = not initial and a.local
+        local = a.local
         ready("model")
         if not local:
             ready("monid")
         return workspace.update({"id":rec["id"], "v":data["versions"][-1]["v"],
-            "op":"initial" if initial else "reanalyze" if local else "collect",
+            "local":local, "op":"initial" if initial else "reanalyze" if local else "collect",
             "section":"" if initial else a.section,
             "question":rec["title"] if initial else workspace.require(a.question,"追查问题")})
     if getattr(a,"sources",False) or data.get("raw_only"):
@@ -263,7 +301,7 @@ def display(r):
     if "account" in r:
         if "key" in r:
             return f"{r['account']} · {r['key']} "+("已保存" if r["configured"] else "已移除")
-        label = "自己的 Agent" if r["mode"] == "agent" else f"API · {r['provider']} / {r['model']}"
+        label = ("Monid" if r["source"]=="monid" else "Agent") + " 搜索 · " + ("Agent 分析" if r["mode"]=="agent" else f"{r['provider']} / {r['model']} 分析")
         lines = [f"{r['account']} · {label}", r["directory"]]
         lines.extend(k+(" 已配置" if v else " 未配置") for k,v in r.get("keys",{}).items())
         return "\n".join(lines)

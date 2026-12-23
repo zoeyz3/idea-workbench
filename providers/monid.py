@@ -8,6 +8,13 @@ HOST = "https://api.monid.ai"
 CHANNELS = ("reddit","youtube","tiktok")
 DOMAINS = {"reddit":("reddit.com","redd.it"),"youtube":("youtube.com","youtu.be"),"tiktok":("tiktok.com",)}
 
+# Only the desktop's separately confirmed single fetch may use these caps.
+TRENDS = {
+    "reddit": ("Reddit 全站热帖", "everyinfra", "/reddit/trending_posts", {"body": {}}, 0.000556),
+    "youtube": ("YouTube 热门 Shorts", "scrapecreators", "/youtube/trending-shorts", {"queryParams": {}}, 0.00188),
+    "tiktok": ("TikTok 热门推荐", "litescrape", "/tiktok/trending-feed", {"queryParams": {"count": 10}}, 0.00015),
+}
+
 def valid_source(channel,url):
     if not https(url):
         return False
@@ -65,13 +72,18 @@ class Client:
     def __init__(self, token, log):
         self.token = token
         self.log = log
-    def _submit(self, endpoint, provider, args, keyword, parent, extra=None):
+    def _submit(self, endpoint, provider, args, keyword, parent, extra=None, *, max_cost=0):
         """提交任务、轮询到结束并记录，返回原始结果。"""
         note = {"endpoint": endpoint, "query": keyword if not parent else "", "state": "提交中"}
+        if max_cost:
+            note.update(provider=provider, maxCost=max_cost)
         if extra:
             note.update(extra)
         self.log(note)
-        result = request_json(HOST, "/v1/run", self.token, {"provider": provider, "endpoint": endpoint, "input": args, "maxCost": 0})
+        result = request_json(HOST, "/v1/run", self.token, {
+            "provider":provider, "endpoint":endpoint, "input":args,
+            "maxCost":max_cost
+        })
         runid = result.get("runId") or result.get("id")
         if runid:
             note.update(runId=runid, state="等待结果")
@@ -82,28 +94,44 @@ class Client:
                 raise Problem("供应商尚未结束或未提供运行号。请保留记录并核对原任务。")
             time.sleep(2)
             result = request_json(HOST, "/v1/runs/" + quote(str(runid), safe=""), self.token)
-        note.update(state=result.get("status") or "已返回", cost=result.get("cost"))
+        cost = result.get("cost")
+        if isinstance(cost,dict) and cost.get("currency")=="USD":
+            cost = cost.get("value")
+        note.update(state=result.get("status") or "已返回", cost=cost)
         self.log(note)
         if result.get("status") in ("FAILED", "BLOCKED", "TIMED_OUT", "CANCELLED", "CANCELED") or (result.get("providerResponse") or {}).get("httpStatus", 200) >= 400:
             raise Problem("上游任务失败或额度受限，请查看本轮记录。")
         return result
 
+    def trending(self, channel):
+        label, provider, endpoint, args, cap = TRENDS[channel]
+        detail = request_json(HOST, "/v1/inspect", self.token, {"provider":provider, "endpoint":endpoint})
+        price = detail.get("price")
+        if (not isinstance(price, dict) or price.get("type") != "PER_CALL"
+                or price.get("amount") != {"value":cap, "currency":"USD"}
+                or set(price) - {"type","amount","notes"}
+                or detail.get("provider", provider) != provider or detail.get("endpoint", endpoint) != endpoint):
+            raise Problem("热门接口或报价已变化，未提交付费请求。")
+        result = self._submit(endpoint, provider, args, label, None, max_cost=cap)
+        return extract(channel, "search", result.get("output"))
+
     def run(self, channel, action, keyword, parent=None):
-        if channel == "reddit" and action == "hot":
-            if keyword not in CONFIG.get("reddit_subreddits", []):
-                raise Problem("未配置该热门版块。")
-            action = "subreddit-posts"
-        elif channel not in CHANNELS or action not in ("search", "comments", "transcript"):
+        if channel not in CHANNELS or action not in ("search", "explore", "comments", "transcript"):
             raise Problem("不支持该操作。")
         if channel == "reddit" and action == "search":
             return self._reddit_search(keyword)
+        extra = None
+        if action == "explore":
+            action = "search"
+            extra = {"reddit":{"sort":"comments","postedwithin":"this-month"},
+                     "tiktok":{"sortby":"most-liked","postedwithin":"this-month"}}.get(channel)
         provider, endpoint = "sft", f"/free/{channel}/{action}"
         info = request_json(HOST, "/v1/inspect", self.token, {"provider": provider, "endpoint": endpoint})
         if not free_price(info.get("price")):
             raise Problem(f"未能确认 {endpoint} 单价为零，已停止。")
-        args = make_input(info, action, keyword, parent, {"subreddit":keyword,"sort":"hot"} if action=="subreddit-posts" else None)
+        args = make_input(info, action, keyword, parent, extra)
         result = self._submit(endpoint, provider, args, keyword, parent)
-        return extract(channel, "search" if action=="subreddit-posts" else action, result.get("output"), parent)
+        return extract(channel, action, result.get("output"), parent)
 
     def _reddit_search(self, keyword):
         """reddit 关键词搜索：全时段精确搜索，无匹配时改用更短关键词重试。
@@ -153,12 +181,18 @@ def extract(channel, action, output, parent=None):
         if channel=="reddit" and isinstance(url,str) and url.startswith("/r/"):
             url="https://www.reddit.com"+url
         if not valid_source(channel,url) and channel=="youtube" and action=="search" and re.fullmatch(r"[\w-]{11}",str(external)):
-            url="https://www.youtube.com/watch?v="+external
+            url="https://www.youtube.com/watch?v="+str(external)
+        if channel=="tiktok" and action=="search" and not valid_source(channel,url):
+            author = row.get("author")
+            handle = (author.get("uniqueId") or author.get("unique_id")) if isinstance(author,dict) else None
+            if (isinstance(handle,str) and re.fullmatch(r"[A-Za-z0-9_.]{1,40}",handle)
+                    and re.fullmatch(r"[0-9]{15,22}", str(external)) and row.get("desc")):
+                url=f"https://www.tiktok.com/@{handle}/video/{external}"
         if not valid_source(channel,url) and parent:
             url=parent["url"]
         if not valid_source(channel,url):
             continue
-        fields = {"search":("selftext","description","desc","caption","title","text"),
+        fields = {"search":("selftext","description","desc","caption","text","title"),
                   "comments":("body","textDisplay","textOriginal","text","comment"),
                   "transcript":("text","transcript","content")}[action]
         words=next((row[k] for k in fields if isinstance(row.get(k),str) and row[k].strip()),None)
@@ -178,11 +212,11 @@ def extract(channel, action, output, parent=None):
                     v = int(v)
                 if type(v) is int and v >= 0:
                     return v
-            return 0
-        item=evidence(channel,external or url,url,words,title=str(row.get("title") or (parent or {}).get("title") or "")[:240],
-                      published=row.get("created_utc") or row.get("createdUtc") or row.get("publishedAt") or row.get("create_time") or row.get("postedAt"),
-                      context=str(row.get("subreddit") or row.get("channelTitle") or "")[:160],
-                      discussion=_num("num_comments","numComments","commentCount","comment_count","comments"),
+            return None  # Unknown counts must not be treated as confirmed zero.
+        item=evidence(channel,external or url,url,words,evidence_type=action,title=str(row.get("title") or (parent or {}).get("title") or "")[:240],
+                      published=row.get("created_utc") or row.get("createdUtc") or row.get("publishedAt") or row.get("create_time") or row.get("postedAt") or row.get("posted_at") or row.get("publishDate"),
+                      context=str(row.get("subreddit") or row.get("community") or row.get("channelTitle") or "")[:160],
+                      discussion=_num("num_comments","numComments","commentCount","comment_count","commentCountInt","comments"),
                       source=(parent or {}).get("source") or url.split("#")[0].split("&t=")[0])
         if item: results[item["id"]]=item
         if len(results)>=20: break

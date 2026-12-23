@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from appkit import CONFIG, SECTIONS, Problem, now
 from models import writer
-from providers.monid import Client
+from providers.monid import Client, TRENDS
 from research import filter as sieve
 from research import sources
 from secrets_local import key
@@ -111,7 +111,7 @@ def _call(run, client, channel, action, keyword, parent=None):
             pending = _IN_FLIGHT[cache_key] = Future()
     if not owner:
         items = hit[1] if hit else pending.result()
-        _log(run, {"endpoint": f"/free/{channel}/{action}", "query": keyword, "state":"复用缓存", "cached":True})
+        _log(run, {"endpoint": f"/free/{channel}/{'search' if action == 'explore' else action}", "query": keyword, "state":"复用缓存", "cached":True})
         return items
     try:
         _guard()
@@ -156,22 +156,70 @@ def _fetch(run, client, channel, action, keyword, parent, coverage):
     except QuotaStop:
         raise
     except Problem as err:
-        _log(run, {"endpoint": f"/free/{channel}/{action}", "state": "渠道跳过",
+        _log(run, {"endpoint": f"/free/{channel}/{'search' if action == 'explore' else action}", "state": "渠道跳过",
                    "channel": channel, "reason": str(err)})
         coverage["skipped"].append({"channel": channel, "action": action, "reason": str(err)})
         return None
 
 
-def _gather(run, pairs, plan, hot_sub=None):
+def exploration(step, channel="", *, related=(), interests=(), recent=()):
+    """Distribute search slots across batches. Missing or stale leads become fresh searches."""
+    channels = [channel] if channel else CHANNELS
+    if any(ch not in CHANNELS for ch in channels):
+        raise Problem("未知的检索平台。")
+    # At most one follow-up per three calls. Rotate its platform too.
+    follow = step % 3 if channel else (step + 1) % len(channels)
+    cycle = step // 3 if channel else step
+    route = "收藏延伸" if cycle % 2 else "相关问题"
+    phrases = CONFIG["discovery_phrases"]
+    offset = step * len(channels)
+    seen = set(recent[-12:])
+    pairs, routes = [], {}
+    for i, ch in enumerate(channels):
+        pos = offset + i
+        eligible = follow == (1 if channel else i)
+        pool = (interests if route=="收藏延伸" else related) if eligible else ()
+        term = next((q for q in pool if q not in seen and q not in phrases and not sieve.MERCHANT.search(q)), None)
+        routes[ch] = route if term else "新问题"
+        if not term:
+            term = next(phrases[(pos+j) % len(phrases)] for j in range(len(phrases))
+                        if phrases[(pos+j) % len(phrases)] not in seen)
+        pairs.append((ch,term))
+        seen.add(term)
+    return pairs, routes
+
+
+def screened_items(items, coverage):
+    """Keep the original archive intact while narrowing the final model input."""
+    selection = coverage.get("selection")
+    if selection is None:
+        return items
+    kept = {rid:items[rid] for rid in selection["keep"] if rid in items}
+    parents = {kept[rid]["source"] for rid in selection["comments"] if rid in kept}
+    for rid, item in items.items():
+        if item.get("evidence_type") == "comments" and item.get("source") in parents:
+            kept[rid] = item
+    return kept
+
+
+def _gather(run, pairs, plan, accept_post=None, progress=None, *, scenes=None, direct=False, screen=None):
     """按预算检索多个渠道，返回 (证据, 剔除软广条数, 本轮覆盖情况)。"""
     client = _client(run)
     items = {}
     coverage = {"searched": [], "skipped": []}
+    if scenes:
+        coverage["scenes"] = scenes
     searches = []
     for channel, phrase in pairs[:int(plan.get("search") or 0)]:
-        hot = channel == "reddit" and hot_sub
-        searches.append((channel, _SEARCH_POOL.submit(_fetch, run, client, channel,
-                         "hot" if hot else "search", hot_sub if hot else phrase, None, coverage)))
+        if direct:
+            # One explicitly approved request, with no retry or cross-platform fallback.
+            _guard()
+            coverage["trend"] = TRENDS[channel][2]
+            future = _SEARCH_POOL.submit(client.trending, channel)
+        else:
+            action = "explore" if scenes else "search"
+            future = _SEARCH_POOL.submit(_fetch, run, client, channel, action, phrase, None, coverage)
+        searches.append((channel, future))
     # Join every started worker before marking this run complete or failed.
     wait([future for _, future in searches])
     for channel, future in searches:
@@ -183,26 +231,51 @@ def _gather(run, pairs, plan, hot_sub=None):
         for item in found:
             items.setdefault(item["id"], item)
     posts, dropped = sieve.clean(list(items.values()))
-    if hot_sub:
-        # Keep the popularity signal with the batch, as engagement changes over time.
-        heat = {}
-        for post in posts:
-            count = post.get("discussion", 0)
-            if post["platform"] == "reddit":
-                heat[post["source"]] = f"r/{hot_sub} 热门帖" + (f" · {count} 条评论" if count else "")
-            elif count >= CONFIG["hot_min_comments"]:
-                heat[post["source"]] = f"原视频 · {count} 条评论"
-        posts = sorted((p for p in posts if p["source"] in heat),
-                       key=lambda p: p["discussion"], reverse=True)
-        coverage["heat"] = heat
+    if scenes:
+        # Some channels do not report a discussion count. Never infer popularity.
+        if screen is None:
+            posts.sort(key=lambda p: p.get("discussion") or 0, reverse=True)
+        coverage["heat"] = {p["source"]: f"{p['discussion']} 条评论" for p in posts if p.get("discussion")}
+    if accept_post:
+        posts = [post for post in posts if accept_post(post)]
     items = {item["id"]: item for item in posts}
-    ranked = sieve.hot(list(items.values()), len(items) or 1)
-    comment_parents = ranked[:int(plan.get("comments") or 0)]
+    budget = int(plan.get("comments") or 0)
+    if screen is not None and posts:
+        if progress:
+            progress("正在判断哪些原帖值得读评论")
+        ranked = []
+        try:
+            selection = screen("" if scenes else run["title"], posts, budget)
+            coverage["selection"] = selection
+            ranked = [items[rid] for rid in selection["comments"] if rid in items]
+            _log(run, {"state":"已筛选原帖", "candidates":len(posts),
+                       "kept":len(selection["keep"]), "selected":len(ranked)})
+        except Problem as err:
+            # Never fall back to popularity on a failed or malformed model response.
+            coverage["screen_error"] = str(err)
+            _log(run, {"state":"原帖筛选失败", "reason":str(err)})
+    elif scenes:
+        # Raw-only collection must not require a model.
+        def rank_group(group):
+            ordered = sieve.hot(group, len(group))
+            return sieve.interleave(ordered, lambda post: post["platform"])
+        other, stores = [], []
+        for post in posts:
+            (stores if sieve.merchant_post(post) else other).append(post)
+        ranked = rank_group(other) + rank_group(stores)[:1]
+    else:
+        ranked = sieve.hot(posts, len(posts))
+    comment_parents = ranked[:budget]
     # 视频类证据额外读字幕：与评论是两类材料，同一条视频两边都取不算重复调用。
     transcript_parents = [p for p in ranked
                           if p.get("platform") in TRANSCRIPT_CHANNELS][:int(plan.get("transcript") or 0)]
-    for parent in comment_parents:
-        for item in _fetch(run, client, parent.get("platform") or CHANNELS[0], "comments", "", parent, coverage) or []:
+    if progress and comment_parents:
+        progress("正在核对评论")
+    comments = [_SEARCH_POOL.submit(_fetch, run, client, parent.get("platform") or CHANNELS[0],
+                                    "comments", "", parent, coverage) for parent in comment_parents]
+    wait(comments)
+    for future in comments:
+        for item in future.result() or []:
             items.setdefault(item["id"], item)
     for parent in transcript_parents:
         for item in _fetch(run, client, parent.get("platform") or CHANNELS[0], "transcript", "", parent, coverage) or []:
@@ -273,54 +346,68 @@ def _official(official):
     return item
 
 
-def radar(topic, lens="all", raw=False, hot_index=None):
+def radar(topic, lens="all", raw=False, hot_index=None, *, channel="", accept_post=None, suffix="", progress=None,
+          leads=None, direct=False, screen=None):
     topic = (topic or "").strip()
-    subs = CONFIG.get("reddit_subreddits") or []
-    popular = type(hot_index) is int or not topic
-    if popular and not subs:
-        raise Problem("尚未配置热门主题。")
-    hot_sub = subs[(hot_index if type(hot_index) is int else 0) % len(subs)] if popular else None
-    if popular:
-        topic = f"{hot_sub} 热门讨论"
+    popular = not topic
+    scenes = {}
+    if direct:
+        if topic or channel not in TRENDS:
+            raise Problem("热门请求仅限单个平台，不能指定关键词。")
+        topic = TRENDS[channel][0]
+        pairs, scenes = [(channel, topic)], {channel:topic}
+    elif popular:
+        step = hot_index if type(hot_index) is int else int(time.time() // 3600)
+        pairs, scenes = exploration(step, channel, **(leads or {}))
+        topic = "探索 · " + " / ".join(q for _,q in pairs)
     if lens not in LENSES:
         raise Problem("未知的观察视角。")
     run = _begin("radar", topic, "")
     try:
         plan = _plan("radar")
-        if popular:
-            pairs = [(ch, hot_sub) for ch in CHANNELS]
-        elif raw:  # Raw mode must not invoke a model, even for translation.
-            pairs = [(ch, _phrase(ch, topic, lens)) for ch in CHANNELS]
-        else:
-            pairs = _pairs(topic, [lens])
+        if not popular:
+            pairs = ([(ch, _phrase(ch, topic, lens)) for ch in CHANNELS]
+                     if raw else _pairs(topic, [lens]))
+        if channel:
+            pairs = [(ch, q) for ch, q in pairs if ch == channel]
+        if suffix and not popular:
+            pairs = [(ch, f"{q} {suffix}") for ch, q in pairs]
         pairs = pairs[:int(plan.get("search") or 0)]
-        phrases = [phrase for _, phrase in pairs]
+        phrases = [] if direct else [q for _, q in pairs]
         run["queries"] = phrases
         db.write_run(run)
-        if hot_sub:
-            phrases = [f"r/{hot_sub} · hot" if ch == "reddit" else q for ch, q in pairs]
-            run["queries"] = phrases
-        items, dropped, coverage = _gather(run, pairs, plan, hot_sub)
+        model_ready = not raw and bool(key("model"))
+        if model_ready and screen is None:
+            screen = writer.screen_posts
+        items, dropped, coverage = _gather(run, pairs, plan, accept_post, progress, scenes=scenes,
+                                          direct=direct, screen=screen)
         run["channels"] = list(coverage["searched"])
         if not items and not coverage["searched"] and coverage["skipped"]:
             raise Problem("检索渠道不可用：" + coverage["skipped"][0]["reason"])
+        if not items and accept_post:
+            _finish(run, "empty", "这次没有找到新原文。")
+            return None, run
         if not items:
             if popular:
-                _finish(run, "empty", "本轮未找到符合热度条件的材料。")
-                raise Problem("这个主题暂未找到符合热度条件的材料，可点「换一批」。")
+                _finish(run, "empty", "本轮未找到可核对的新原文。")
+                raise Problem("这个主题暂未找到可核对的新原文，可点「换一批」。")
             _finish(run, "empty", "本轮没有找到可用的原话。")
             raise Problem("本轮没有找到可用的原话。可换个说法或视角再试。")
-        model_ready = not raw and bool(key("model"))
         result = None
         reason = "仅抓取原话。" if raw else "尚未配置模型。"
-        if not raw and model_ready:
+        selected = screened_items(items, coverage)
+        if coverage.get("screen_error"):
+            reason = "原帖筛选失败，未读取评论。" + coverage["screen_error"]
+        elif not selected:
+            reason = "这批没有发现具体需求，未读取评论。"
+        elif model_ready:
             try:
-                result = writer.signals(topic, items)
+                result = writer.signals(topic, selected, scenes=scenes)
             except Problem as err:
                 reason = str(err)
         if result is None:
             rec = {"id": db.uid(), "kind": "signal", "title": topic[:200], "saved": False,
-                   "data": {"topic": topic, "lens": lens, "queries": phrases, "cards": [],
+                   "data": {"topic": topic, "discovery_topic": "" if popular else topic, "lens": lens, "queries": phrases, "cards": [],
                             "raw_only": True, "analysis_note":reason, "evidence": list(items), "run": run["id"],
                             "coverage": coverage, "created": now(), "stats": _stats(run, dropped)}}
             _save(rec)
@@ -328,7 +415,7 @@ def radar(topic, lens="all", raw=False, hot_index=None):
             return rec, run
         _support(result["cards"], items)
         rec = {"id": db.uid(), "kind": "signal", "title": topic[:200], "saved": False,
-               "data": {"topic": topic, "lens": lens, "queries": phrases, "cards": result["cards"],
+               "data": {"topic": topic, "discovery_topic": "" if popular else topic, "lens": lens, "queries": phrases, "cards": result["cards"],
                         "raw_only": False, "model": result["model"], "template": result["template"],
                         "evidence": sorted(items), "run": run["id"], "coverage": coverage,
                         "created": now(), "stats": _stats(run, dropped)}}

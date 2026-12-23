@@ -12,11 +12,17 @@
     ]
   },
   "min_discussion": 2,
-  "hot_min_comments": 20,
   "channels": ["reddit", "youtube", "tiktok"],
   "transcript_channels": ["youtube"],
-  "reddit_subreddits": ["smallbusiness", "ecommerce", "Entrepreneur", "Shopify", "SaaS", "sideproject", "startups"],
-  "channel_note": "各渠道地位相同：每轮按顺序轮转分配检索词，评论与字幕预算按讨论量跨平台挑选。某个渠道的工具不可用或非免费时跳过并如实记录，不影响整轮。",
+  "merchant_pattern": "电商|网店|网售|独立站|店铺运营|选品|卖家后台|跨境卖家|商品上架|直播带货|开网店|网商|虾皮卖家|亚马逊卖家|(?:^|[^a-z])(?:e[- ]?commerce|shopify|dropship(?:ping|pers?)?|woocommerce|etsy(?:sellers?)?|seller central|amazon ?(?:fba|sellers?)|ebay ?sellers?|online (?:stores?|shops?|sellers?)|tiktok ?shop|product listings?|shopee sellers?)(?![a-z])",
+  "discovery_phrases": [
+    "any workaround", "waste of time", "wish there was", "still manually",
+    "hard to keep track", "tired of", "how do you manage",
+    "takes forever", "struggling with", "easier way", "need help with",
+    "为什么这么麻烦", "有没有办法", "总是忘记", "每次都要手动",
+    "how I solved", "biggest frustration", "keep forgetting", "keeps breaking"
+  ],
+  "channel_note": "留空时从跨领域求助、原帖里的问题和已收藏卡片的公开词组探索。指定话题后仅沿该话题搜索。自动请求只使用零报价接口。",
   "budgets": {
     "radar": {"search": 3, "comments": 2, "transcript": 0},
     "initial": {"search": 3, "comments": 3, "transcript": 1},

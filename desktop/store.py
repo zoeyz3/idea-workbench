@@ -162,5 +162,5 @@ def capture(q, groups):
     rid = db.uid()
     with db.db() as c:
         db.put(c,dict(id=rid, title=q, kind="signal", saved=False, data={
-            "raw_only":True,"created":now(),"cards":[],"evidence":list(items),"analysis_note":"桌面检索原文"}))
+            "raw_only":True,"created":now(),"cards":[],"evidence":list(items),"discovery_topic":q,"analysis_note":"桌面检索原文"}))
     return rid

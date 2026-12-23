@@ -69,7 +69,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavi
         file.addItem(withTitle:"新建草稿",action:#selector(newDraft),keyEquivalent:"n").target = self
         file.addItem(withTitle:"本机档案",action:#selector(history),keyEquivalent:"l").target = self
         file.addItem(withTitle:"关闭窗口",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
-        let guide = file.addItem(withTitle:"Agent 接入…",action:#selector(agentGuide),keyEquivalent:"a")
+        let guide = file.addItem(withTitle:"Agent 与 CLI 接入文档…",action:#selector(agentGuide),keyEquivalent:"a")
         guide.target = self
         guide.keyEquivalentModifierMask = [.command, .shift]
         let edit = menu("编辑")

@@ -20,7 +20,7 @@ def fetch(token, platform, action, body):
     if not free_price(info.get('price')):
         raise Problem("无法确认免费，已停止。")
     result = request_json(HOST, "/v1/run", token, {
-        **target, "input":{"body":body}, "maxCost":0, "idempotencyKey":secrets.token_hex(16)
+        **target, "input":{"body":body}, "maxCost":0
     })
     run = result.get("runId") or result.get("id")
     deadline = time.monotonic() + 90

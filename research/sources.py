@@ -7,7 +7,7 @@
 本模块只做计数，不改写任何原话与链接。
 """
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 
 def _thread(item):
@@ -15,6 +15,12 @@ def _thread(item):
     platform = str(item.get("platform") or "")
     raw = str(item.get("source") or item.get("url") or "").split("#")[0]
     parts = urlsplit(raw)
+    if platform == "youtube":
+        video = parse_qs(parts.query).get("v",[""])[0]
+        if parts.hostname == "youtu.be":
+            video = parts.path.strip("/")
+        if video:
+            return platform, video
     if parts.scheme and parts.netloc:
         raw = parts.netloc + parts.path
     return platform, raw.rstrip("/").lower()

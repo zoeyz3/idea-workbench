@@ -1,7 +1,6 @@
 // Private desktop bridge. No HTTP service or shell evaluation.
 const onWindows=typeof windowsPipe==='function'
 const pipe=onWindows?windowsPipe():window.webkit.messageHandlers.workbench
-const vaultName=onWindows?'Windows 凭据管理器':'macOS 钥匙串'
 const terminalName=onWindows?'PowerShell 命令':'终端命令'
 let profile,localRecords=[],lastStamp='',pending=false,writing=null,autosave,paused=false,ticking=false,loading=true
 const originals=new Map()
@@ -22,6 +21,16 @@ function attempt(fn){return (...args)=>Promise.resolve().then(()=>fn(...args)).c
 function fingerprint(p){return JSON.stringify([p.title,p.ids,p.text,p.seed,p.board])}
 function unpack(data,first){
  localRecords=data.catalog
+ const updated=new Map(localRecords.map(r=>[r.id,r.touched]))
+ // The editor binds its inputs to the current object. Keep that object alive
+ // when the database refreshes without changing the draft revision.
+ const previous=new Map(state.projects.filter(p=>p.uid).map(p=>[p.uid,p]))
+ const drafts=data.projects.map(p=>{
+   const old=previous.get(p.uid)
+   const item=old?.rev===p.rev?old:p
+   item.updated=updated.get(p.uid)
+   return item
+ })
  const current=first?data.ui.active:active()?.uid
  if(first){
    Object.assign(state,data.ui)
@@ -30,7 +39,7 @@ function unpack(data,first){
    state.trips.forEach(attachTrip)
  }
  const empty=state.projects.filter(p=>!p.rev&&!p.title&&!p.text&&!p.ids.length&&!p.board?.some(b=>b.text||b.sources.length))
- state.projects=data.projects.length?[...data.projects,...(first?[]:empty)]:empty.length?empty:[project()]
+ state.projects=drafts.length?[...drafts,...(first?[]:empty)]:empty.length?empty:[project()]
  state.current=Math.max(0,state.projects.findIndex(p=>p.uid===current))
  originals.clear()
  for(const p of state.projects)if(p.uid)originals.set(p.uid,fingerprint(p))
@@ -63,7 +72,7 @@ async function macFlush(){
    try{
      const versions=await native('save',{projects:changes.map(x=>x.content),ui})
      for(const {p,sig} of changes){
-       p.rev=versions[p.uid];originals.set(p.uid,sig)
+       p.rev=versions[p.uid];p.updated=new Date().toISOString();originals.set(p.uid,sig)
      }
      if($('#status'))$('#status').textContent=pending?'保存中…':'已保存到本机'
      if($('#docID'))$('#docID').textContent=docName(active())
@@ -89,6 +98,7 @@ async function macBoot(){
    setProfile(data.profile);unpack(data,true)
    loading=false;stack();booted=true
    if(data.open)await openLocal(data.open)
+   if(!data.open&&!profile.enabled&&(!state.setupSeen||profile.needsKeys))await settings(false,!state.setupSeen)
    setInterval(macTick,2600)
    window.addEventListener('focus',macTick)
  }catch(e){main.innerHTML='<section class="empty"><p>'+safe(e.message)+'</p>'+control('reload','重新载入','solid')+'</section>'}
@@ -107,15 +117,18 @@ async function macTick(){
  try{
   const d=await native('tick')
   if(d.switched){if(!pending&&!writing)location.reload();return}
-  if(d.mode!==profile.mode){
+  if(d.mode!==profile.mode||d.source!==profile.source||d.enabled!==profile.enabled){
     setProfile(await native('profile'))
     render(false)
   }
   if(d.open){await openLocal(d.open);return}
   if(d.stamp!==lastStamp){
     lastStamp=d.stamp
-    const before=active()?.uid,rev=active()?.rev
-    if(await refreshBoards()&&page==='desk'&&(active()?.uid!==before||active()?.rev!==rev))desk()
+    const before=active(),order=state.projects.map(p=>p.uid).join()
+    if(await refreshBoards()){
+      if(page==='desk'&&(active()!==before||state.projects.map(p=>p.uid).join()!==order))desk()
+      if(page==='saved')collection()
+    }
   }
  }catch(e){warning(e)}
  finally{ticking=false}
@@ -126,19 +139,17 @@ async function requestBatch(body){
  return data
 }
 function docName(p){return p.uid?p.uid.slice(0,10)+' · v'+p.rev:'本机草稿'}
-const useAgent=()=>profile?.mode==='agent'
-const useApi=()=>profile?.mode==='api'
+const useMonid=()=>Boolean(profile?.enabled)
 function onlineButton(){
- if(useAgent())return control('agentSearch',symbol('spark',15)+' 让 Agent 搜','lib connect')
- return useApi()?control('online',symbol('search',15)+' 联网搜灵感','lib connect'):''
+ return control(useMonid()?'online':'settings',symbol('search',15)+(useMonid()?' 搜新灵感':' 配置联网搜索'),'lib connect')
 }
 function macTools(p){
- return `<div class="macTools"><small id="docID">${docName(p)}</small>${p.uid?control('originals','查看依据','plain'):''}${useAgent()?control('agentBoard','让 Agent 调研','light'):control('aiBoard',p.researched?'继续调研':'AI 四格调研 '+symbol('spark',15),'light')}</div>`
+ return `<div class="macTools"><small id="docID">${docName(p)}</small>${p.uid?control('originals','查看依据','plain'):''}${control('agentBoard','交给 Agent 深入研究','plain')}${control(useMonid()?'aiBoard':'settings',useMonid()?(p.researched?'继续验证':'验证想法 '+symbol('spark',15)):'配置模型','light')}<span id="ideaSave">${ideaSaveButton(p)}</span></div>`
 }
-const oldNav=nav,oldSettings=actions.settings,oldDeep=actions.deep,oldOnline=actions.online
+const oldNav=nav,oldDeep=actions.deep
 nav=function(){
  oldNav()
- $('footer').innerHTML=control('catalog',symbol('layers',15)+' 本机档案','local')+control('settings',symbol('spark',14)+' 接入方式 · '+(useAgent()?'Agent':'API'),'local agentEntry')+control('about',summary(),'local')+control('settings',safe(profile?.account||''),'local')
+ $('footer').innerHTML=control('catalog',symbol('layers',15)+' 本机档案','local')+control('about','样本说明','local')+control('settings',safe(profile?.account||'')+(useMonid()?' · 已配置':profile?.needsKeys?' · 待配置':' · 离线'),'local')
 }
 function macNew(){panel.close();page='desk';actions.create()}
 function inputField(id,label,value='',type='text'){
@@ -148,22 +159,27 @@ function mountCards(t){
  t.rows.forEach(clean)
  t.ids=t.cards.map(card=>{
    const src=card.indices.map(i=>t.rows[i])
-   const evidence=src.map(s=>({s,c:null,cn:shorten(s.caption||caption(s),96),raw:s.caption||caption(s),label:'原文节选'}))
-   const title=shorten(card.text,48)
-   return material.push({agent:true,live:!card.pitch,tag:t.q,channels:uniq(src.map(s=>s.platform)),sources:src,
-    title,text:shorten(card.text.length>48?card.text.slice(47):src.map(s=>platformName[s.platform]).join(' · ')+'   /   '+src.length+' 条依据',90),
-    idea:shorten(card.pitch||ideaFor(src[0],t.q),62),refs:evidence,evidence,limit:card.limit||card.text,
-    search:[t.q,card.text,card.pitch,...src.map(s=>s.search)].join(' ')})-1
+   const evidence=src.map(s=>{
+     const voice=card.voices?.[s.key],comment=s.evidenceType==='comments'
+     return {s,c:null,cn:shorten(voice||s.caption||caption(s),96),raw:s.caption||caption(s),
+        label:(comment?'评论':'原文')+(voice?'意译':comment?'原文':'节选')}
+   })
+   const title=card.headline||shorten(card.text,48)
+   const text=card.headline?card.text:card.text.length>48?card.text.slice(47):src.map(s=>platformName[s.platform]).join(' · ')+'   /   '+src.length+' 条依据'
+   return material.push({agent:true,product:!!card.headline,area:card.area,support:card.support,live:!card.pitch,tag:card.scene||t.q,channels:uniq(src.map(s=>s.platform)),sources:src,
+    title,text:shorten(text,90),idea:shorten(card.pitch||'这条原文反映了谁的困难？他们现在怎么解决？',62),refs:evidence,evidence,
+    limit:card.limit||(card.headline?'产品假设尚待验证，请结合原文判断。':card.text),
+    search:[card.scene||t.q,title,card.text,card.pitch,...src.map(s=>s.search)].join(' ')})-1
  })
 }
 function makeTrip(rec){
  const entries=Object.entries(rec.sources),order=entries.map(([k])=>k)
  const rows=entries.map(([k,e])=>({key:k,platform:e.platform,url:e.url,at:e.collected,postedAt:typeof e.published==='string'&&Number.isFinite(Date.parse(e.published))?e.published:null,
-    title:e.title||'',caption:e.quote,total:e.discussion??null,comments:[],selected:false,archived:true}))
+    title:e.title||'',caption:e.quote,evidenceType:e.evidence_type,total:e.evidence_type==='comments'?null:e.discussion??null,comments:[],selected:false,archived:true}))
  const raw=rec.data.cards?.length?rec.data.cards:entries.map(([id,e])=>({refs:[id],text:e.quote}))
  const cards=raw.map(c=>({...c,indices:c.refs.map(id=>order.indexOf(id)).filter(i=>i>=0)})).filter(c=>c.indices.length)
  if(!cards.length)throw Error('档案里还没有可打开的来源。')
- return {q:rec.title,rid:rec.id,rows,cards,at:rec.data.created||rec.touched,errors:[]}
+ return {q:rec.title,rid:rec.id,raw:rec.data.raw_only,scoped:!!rec.data.discovery_topic,rows,cards,at:rec.data.created||rec.touched,errors:rec.data.coverage?.skipped||[]}
 }
 async function openLocal(id){
  if(!await refreshBoards())return
@@ -175,6 +191,10 @@ async function openLocal(id){
     if(rec.kind!=='signal')throw Error('此档案目前无法编辑。')
     const trip=makeTrip(rec)
     mountCards(trip);t=state.trips.push(trip)-1;persist()
+ }else if(state.trips[t].raw===undefined){
+    const rec=await native('get',{id})
+    state.trips[t].raw=Boolean(rec.data.raw_only)
+    persist()
  }
  actions.trip(t)
 }
@@ -201,11 +221,6 @@ async function processing(op,args){
 }
 Object.assign(actions,{
  catalog:attempt(catalog),
- forgetKey:attempt(async i=>{
-    const b=$('[data-act=forgetKey][data-id="'+i+'"]')
-    if(!b.dataset.again){b.dataset.again='1';b.textContent='确认移除这把本机密钥？';return}
-    await native('forget',{kind:i?'model':'monid'});await settings()
- }),
  reload(){location.reload()},
  retrySave:attempt(async()=>{paused=false;panel.close();await macFlush()}),
  saveCopy:attempt(async()=>{
@@ -214,15 +229,7 @@ Object.assign(actions,{
    if(await macFlush())await openLocal(active().uid)
  }),
  newMac:macNew,localItem:attempt(i=>openLocal(localRecords[i].id)),
- online(){
-    oldOnline()
-    $('#progress').insertAdjacentHTML('afterend','<section class="assist">'+control('signalAI',symbol('spark',14)+' 联网搜并用 AI 提炼','light')+costHint()+'</section>')
- },
- signalAI:attempt(async()=>{
-    const input=$('#collect input'),q=input.value.trim()
-    if(!q){input.focus();throw Error('先输入一个话题')}
-    await processing('search',{q})
- }),
+ online:openDiscovery,
  originals:attempt(async()=>{
     if(!await macFlush())return
     const data=await native('get',{id:active().uid})
@@ -230,19 +237,28 @@ Object.assign(actions,{
  }),
  deep(i){
    oldDeep(i)
-   if(useAgent()){
-     $('#progress').insertAdjacentHTML('afterend','<div class="group">'+control('agentDeep','让 Agent 追查这一格','light',i)+'</div>')
+   if(!useMonid()){
+     $('#progress').insertAdjacentHTML('afterend',control('settings','配置联网验证','light'))
      return
    }
-   $('#progress').insertAdjacentHTML('afterend','<section class="assist"><div class="group">'+control('localAI','AI 分析已有证据','light',i)+control('followAI','AI 联网补查','solid',i)+'</div>'+costHint(false)+'<small>联网补查还会使用 Monid 免费接口。</small></section>')
+   $('#progress').insertAdjacentHTML('afterend','<section class="assist"><div class="group">'+control('localAI','AI 分析已有证据','light',i)+(useMonid()?control('followAI','AI 联网补查','solid',i):'')+'</div>'+costHint(false)+(useMonid()?'<small>联网补查还会使用 Monid 免费接口。</small>':'')+'</section>')
  },
  aiBoard:attempt(async()=>{
     if(!active().title?.trim()){ $('#title').focus(); throw Error('请先给想法起个名字') }
-    if(active().researched){actions.deep(0);return}
+    if(active().researched){
+      panelHtml('继续验证', '<p>这次想核实什么？</p>'+dimensions.map(([name],i)=>control('deep',name+symbol('right',15),'trip',i)).join(''))
+      return
+    }
     if(!await macFlush())return
-    panelHtml('AI 四格调研','<h2>'+safe(active().title)+'</h2><p>围绕这份草稿检索新资料，生成一版四格判断。旧版保存在本机档案中。</p>'+costHint()+control('startAI','开始调研','solid'))
+    panelHtml('验证产品想法','<h2>'+safe(active().title)+'</h2><p>'+(useMonid()?'围绕这份草稿检索新资料':'只使用草稿已有的依据')+'，生成一版四格判断。旧版保存在本机档案中。</p>'+costHint(useMonid())+control('startAI','开始调研','solid'))
  }),
- startAI:attempt(()=>processing('research',{id:active().uid})),
+ analyzeTrip(){
+   const t=state.trips[selectedTrip]
+   if(!t?.rid||!t.raw||!useMonid())return
+   panelHtml('用模型分析','<h2>'+safe(t.q)+'</h2>'+costHint(false)+control('confirmAnalysis','发送原文并分析','solid',selectedTrip))
+ },
+ confirmAnalysis:attempt(i=>startSearch({raw_id:state.trips[i].rid})),
+ startAI:attempt(()=>processing('research',{id:active().uid,local:!useMonid()})),
  localAI:attempt(i=>follow(i,true)),followAI:attempt(i=>follow(i,false))
 })
 async function follow(i,local){

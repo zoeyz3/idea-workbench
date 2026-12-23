@@ -18,21 +18,6 @@ function allSources(){
  for(const t of state.trips)for(const s of t.rows)if(!rows.get(s.url)?.selected||s.selected)rows.set(s.url,s)
  return [...rows.values()]
 }
-function ideaFor(s,q){
- const title=caption(s),subject='「'+shorten(q,16)+'」'
- if(/how to|tutorial|guide|攻略|教程|怎么做/i.test(title))return '把'+subject+'的教程倒过来拍。先放最容易失败的一步，再揭晓成品。'
- if(/vs\.?\s|versus|compare|对比|比较|差别/i.test(title))return '隐去名字，先让大家凭细节盲选，再揭晓各自的代价。'
- if(/why |\?|？|求助|anyone/i.test(title))return '把这句提问交给新手和老手各答一次，把分歧最大的地方拍成上下集。'
- if(/list|top \d|best |推荐|清单|favorite/i.test(title))return '从这份清单里只留一个选择，找三个人讲讲他们舍不得删掉哪一个。'
- if(/fail|mistake|regret|problem|翻车|后悔|踩坑/i.test(title))return '从最后悔的一刻倒带，做一个能在关键时刻重新选择的互动故事。'
- if(/photo|camera|拍摄|摄影/i.test(title))return '沿着同一条街，用两种完全不同的视角拍一次，让观众猜它们在哪里交汇。'
- return [
-   '把'+subject+'做成一段第一人称日记，只写镜头结束后的十分钟。',
-   '把'+subject+'改成一个小游戏。玩家只能改变一条规则，会先改什么？',
-   '围绕'+subject+'，把最好看的成品和最狼狈的幕后剪成同一条短片。',
-   '用三张图讲'+subject+'，分别画下第一次、最熟练和决定放弃的那天。'
- ][[...title].reduce((v,c)=>v+c.codePointAt(0),0)%4]
-}
 function liveQuotes(s){
  const quotes=s.readable.slice().sort((a,b)=>(b.likes??-1)-(a.likes??-1)).slice(0,3)
  return [...quotes.map(c=>({s,c,cn:shorten(c.text,100),label:'评论原文',raw:c.text})),
@@ -47,14 +32,14 @@ function attachTrip(t){
    const evidence=liveQuotes(s)
    return material.push({
      live:true,tag:t.q,title:shorten(title,66),text:shorten(text||'来自 '+platformName[s.platform]+' 的公开'+code(s),98),
-     idea:ideaFor(s,t.q),limit:'这张线索卡来自一条公开'+code(s)+'，创作提示由本地规则生成。',sources:[s],channels:[s.platform],
+     idea:'谁遇到了这个问题？他们现在用什么方法解决？',limit:'这条材料来自公开'+code(s)+'，请结合原文判断。',sources:[s],channels:[s.platform],
      evidence,refs:evidence,search:t.q+' '+s.search
    })-1
  })
 }
 function searchBox(q,scope){
- return `<form class="lookup" id="collect"><input type="search" required placeholder="输入话题或关键词" aria-label="关键词" maxlength="100" value="${safe(q)}">${scope?'<button type="submit" value="local">本地搜</button>':''}${useApi()?'<button type="submit" value="net">'+(scope?'联网搜':'搜新灵感 ↗')+'</button>':''}</form>
- <div class="hint">${useApi()?'三平台 · 每次联网搜索最多 3 次免费调用':'可搜本机素材'}</div>
+ return `<form class="lookup" id="collect"><input type="search" required placeholder="输入话题或关键词" aria-label="关键词" maxlength="100" value="${safe(q)}">${scope?'<button type="submit" value="local">本地搜</button>':''}${useMonid()?'<button type="submit" value="net">'+(scope?'联网搜':'搜新灵感 ↗')+'</button>':''}</form>
+ <div class="hint">${useMonid()?'三平台 · 每次联网搜索最多 3 次免费调用':'可搜本机素材'}</div>
  <p role="status" id="progress"></p>`
 }
 function bindLookup(context){
@@ -63,7 +48,7 @@ function bindLookup(context){
    event.preventDefault()
    const q=form.querySelector('input').value.trim()
    if(!q)return
-   const online=useApi()&&(!context||event.submitter?.value==='net')
+   const online=useMonid()&&(!context||event.submitter?.value==='net')
    if(collecting){progress.textContent='正在检索，请稍等';return}
    if(!online){
      const rows=allSources().filter(s=>match(s.search,q)).sort(bestFirst)
@@ -79,13 +64,13 @@ function bindLookup(context){
       if(rows.length){
         rows.forEach(clean)
         if(context)cacheResults(context,q,rows,errors)
-        else{const trip={q,at:new Date().toISOString(),rows,errors,...(rid?{rid}:{})};attachTrip(trip);state.trips.push(trip);persist()}
+        else{const trip={q,at:new Date().toISOString(),rows,errors,...(rid?{rid,raw:true}:{})};attachTrip(trip);state.trips.push(trip);persist()}
       }
       notify(rows.length?(context?'已保留在原调研格':'已加入搜索记录'):'没有新素材');return
     }
     if(context){rows.forEach(clean);showResults(context,q,rows,errors);return}
     if(!rows.length){progress.textContent=errors.join(' / ')||'没有搜到素材，换个关键词试试。';return}
-    const trip={q,at:new Date().toISOString(),rows,errors,...(rid?{rid}:{})}
+    const trip={q,at:new Date().toISOString(),rows,errors,...(rid?{rid,raw:true}:{})}
     attachTrip(trip);state.trips.push(trip);persist()
     actions.trip(state.trips.length-1)
     if(errors.length)notify(errors.join(' / '))
@@ -93,17 +78,11 @@ function bindLookup(context){
    finally{collecting=false}
  }
 }
-function online(){
- if(!useApi())return
- const q=$('#q')?.value.trim()||state.trips[selectedTrip]?.q||''
- panelHtml('联网搜灵感',searchBox(q,false)+(state.trips.length?historyList():''))
- bindLookup(null);$('#collect input').select()
-}
 function historyList(){
  return '<h3>最近搜索</h3>'+state.trips.map((t,i)=>control('trip',safe(t.q)+'<small>'+shortDate(t.at)+' · '+t.ids.length+' 张'+(t.errors.length?' · 部分平台未返回':'')+'</small>','trip',i)).reverse().join('')
 }
 function commentButton(s,id){
- return !useApi()||s.selected||s.total===0||!s.key||index.has(s.key)?'':control('loadComments','取评论 · 1 次免费','light',id)
+ return !useMonid()||s.selected||s.total===0||!s.key||index.has(s.key)?'':control('loadComments','取评论 · 1 次免费','light',id)
 }
 let quoteSources=[]
 function quoteIndex(s,c){
@@ -112,7 +91,7 @@ function quoteIndex(s,c){
  return i*100+s.readable.indexOf(c)
 }
 Object.assign(actions,{
- online,history(){panelHtml('搜索记录',historyList())},
+ history(){panelHtml('搜索记录',historyList())},
  trip(i){panel.close();channel='';selectedTrip=i;stack()},
  async loadComments(id){
    const live=id>=0,s=live?material[id].sources[0]:research.rows[-id-1]

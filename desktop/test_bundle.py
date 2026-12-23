@@ -73,6 +73,26 @@ def verify(exe):
                 assert call("tick")["switched"]
                 run("account","use","default")
                 assert call("boot")["projects"][0]["text"]==p["text"]
+                if sys.platform == "darwin" and os.environ.get("IDEA_TEST_LOCAL_FILES") == "1":
+                    # Explicit opt-in only for builds verified to exclude the legacy backend.
+                    home_path=Path(home).resolve()
+                    folder=Path(call("profile")["directory"]).resolve()
+                    assert folder.is_relative_to(home_path)
+                    result=call("setup_services",provider="deepseek",model="offline-test",
+                                monidKey="SYNTHETIC_search",modelKey="SYNTHETIC_model",auto=False)
+                    assert result["enabled"] and "SYNTHETIC_" not in str(result)
+                    assert run("account","status","--check-keys")["keys"]=={"monid":True,"model":True}
+                    for kind in ("monid","model"):
+                        keyfile=folder/"credentials"/(kind+".key")
+                        assert keyfile.stat().st_mode & 0o777 == 0o600
+                    run("account","forget","model","--yes")
+                    assert not call("tick")["enabled"]
+                    assert call("boot")["profile"]["needsKeys"]
+                    run("account","key","model","--stdin",data="SYNTHETIC_rotated\n")
+                    assert call("tick")["enabled"]
+                    assert (folder/"credentials"/"model.key").read_text()=="SYNTHETIC_rotated"
+                    assert "SYNTHETIC_" not in str(call("snapshot"))
+                    print("PASS: isolated desktop and CLI share local files, rotation, removal, permissions")
                 print("PASS: modes, agent import, receipt, replay, cards, sources, CLI-to-desktop, desktop-to-CLI, conflict, history, account separation")
             finally:
                 rpc.stdin.close()

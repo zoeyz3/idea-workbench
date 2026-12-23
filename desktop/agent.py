@@ -47,7 +47,7 @@ def acknowledge(code, name):
     return {"ok":True,"account":name,"protocol":PROTOCOL,"received":entry["received"]}
 
 
-def import_cards(stream):
+def import_cards(stream, *, raw_only=False, batch_id=None):
     """Import one agent-provided batch, never fetch links or execute source text."""
     raw = stream.read(256001)
     if len(raw) > 256000:
@@ -55,7 +55,7 @@ def import_cards(stream):
     try:
         data = json.loads(raw)
     except (ValueError, RecursionError):
-        raise Problem("请从标准输入传入一份 JSON 卡组。") from None
+        raise Problem("请只提供一个完整的 JSON 对象，不要附加说明。") from None
 
     def field(obj, k, length):
         s = obj.get(k) if isinstance(obj, dict) else None
@@ -64,15 +64,10 @@ def import_cards(stream):
         return s.strip()
 
     title = field(data, "title", 100)
-    rows = data.get("cards")
-    if not isinstance(rows, list) or not 1 <= len(rows) <= 20:
-        raise Problem("一次请导入 1 到 20 张卡片。")
     items, cards = {}, []
-    for row in rows:
-        text, pitch = field(row,"text",500), field(row,"pitch",300)
-        sources = row.get("sources")
-        if not isinstance(sources, list) or not 1 <= len(sources) <= 10:
-            raise Problem("每张卡片需要 1 到 10 条原文。")
+    def import_sources(sources, maximum):
+        if not isinstance(sources,list) or not 1 <= len(sources) <= maximum:
+            raise Problem(f"请提供 1 到 {maximum} 条原文。")
         refs = []
         for src in sources:
             url, quote = field(src,"url",2048), field(src,"quote",3000)
@@ -82,11 +77,37 @@ def import_cards(stream):
             item = db.evidence(channel,url,url,quote,source=url,origin="agent")
             items[item["id"]] = item
             refs.append(item["id"])
-        cards.append(dict(text=text,pitch=pitch,refs=list(dict.fromkeys(refs)),
-                          limit="由你的 Agent 整理。请打开原链接核对摘录与上下文。"))
-    rec = dict(id=db.uid(),kind="signal",title=title,saved=False,data={
-        "created":now(),"origin":"agent","cards":flow._support(cards,items),"evidence":list(items)})
+        return refs
+
     db.init(recover=False)
+    if raw_only:
+        import_sources(data.get("sources"), 40)
+    else:
+        rows = data.get("cards")
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 20:
+            raise Problem("一次请导入 1 到 20 张卡片。")
+        if batch_id is not None:
+            batch = db.record(batch_id)
+            if batch["kind"]!="signal" or not batch["data"].get("raw_only"):
+                raise Problem("请指定原始资料批次的完整编号。")
+            allowed = db.evidence_map(batch["data"]["evidence"])
+        for row in rows:
+            text, pitch = field(row,"text",500), field(row,"pitch",300)
+            if batch_id is None:
+                refs = import_sources(row.get("sources"), 10)
+            else:
+                refs = row.get("refs")
+                if (not isinstance(refs,list) or not 1 <= len(refs) <= 10 or
+                    any(not isinstance(k,str) or k not in allowed for k in refs)):
+                    raise Problem("每张卡片只能引用指定批次中的 1 到 10 个证据编号。")
+                items.update((k,allowed[k]) for k in refs)
+            cards.append(dict(text=text,pitch=pitch,refs=list(dict.fromkeys(refs)),
+                              limit="由你的 Agent 整理。请打开原链接核对摘录与上下文。"))
+    rec = dict(id=db.uid(),kind="signal",title=title,saved=False,data={
+        "created":now(),"origin":"agent","cards":flow._support(cards,items),"evidence":list(items),
+        "raw_only":raw_only})
+    if batch_id is not None:
+        rec["data"]["source"]=batch_id
     with db.db() as c:
         c.executemany("INSERT OR IGNORE INTO evidence VALUES (?,?)",
                       [(k,json.dumps(v,ensure_ascii=False)) for k,v in items.items()])
@@ -123,10 +144,14 @@ def guide(name):
                        ingest,
                        cmd+" --json board 标题",cmd+" --json edit ID --version N --section counter --text 整格内容",
                        cmd+" open ID"],
-            "import_format":{"title":"话题","cards":[{"text":"观察到的现象","pitch":"创作想法",
+            "import_format":{"title":"话题","cards":[{"text":"观察到的现象","pitch":"产品切入点",
                 "sources":[{"url":"TikTok、YouTube 或 Reddit 的 HTTPS 原文链接","quote":"原文摘录"}]}]},
+            "raw_format":{"title":"话题","sources":[{"url":"原文链接","quote":"原文摘录"}]},
+            "refs_format":{"title":"话题","cards":[{"text":"观察到的需求","pitch":"产品切入点","refs":["搜索返回的证据编号"]}]},
             "sections":["pain","alternatives","counter","hypotheses"],
             "notes":["先明确用户允许处理的档案及操作。只读时使用 list 和 show。",
                      "写入前先读 data.versions[-1].v，edit 会替换指定字段。冲突时重新读取，保留用户的修改。",
-                     "search、analyze、research、deepen 和 ask 可能向外部服务发送数据或产生费用。不要把密钥写入命令。",
+                     "只做本次指定步骤。工作台已采集原文时仅用 show 批次ID --sources 阅读，按 refs_format 返回分析，不重复搜索。",
+                     "只有用户明确要求写回时才执行 agent import --from 原始批次ID 或 edit。",
+                     "用 raw_format 和 agent import --raw 可只导入外部原文。analyze、research、deepen 和 ask 会调用模型，可能计费。不要把密钥写入命令。",
                      "测试只证明当前账号收到了命令，不授予权限或保持连接。"]}

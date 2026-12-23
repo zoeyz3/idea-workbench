@@ -19,6 +19,9 @@ class Vault:
     def __init__(self):
         self.data = {}
 
+    def present(self, kind):
+        return bool(self.data.get((secrets_local.SERVICE,kind)))
+
     def get_password(self, service, kind):
         return self.data.get((service, kind))
 
@@ -60,6 +63,8 @@ class Commands(unittest.TestCase):
         source=json.loads(body["messages"][1]["content"])
         if isinstance(source,str):
             data={"query":"games","answer":"测试回答"}
+        elif "原帖" in source:
+            data={"keep":["P1"],"comments":["P1"]}
         else:
             ref=source["资料"][0]["id"]
             row={"text":"有出处的判断","refs":[ref,"bad-ref"]}
@@ -190,6 +195,51 @@ class Commands(unittest.TestCase):
         (db.DATA/"model.json").write_text('{"base":"https://example.org","name":"test"}')
         self.cmd("ask","hello",fail=True)
         self.model.assert_not_called()
+
+    def test_monid_with_agent_preserves_batch_evidence(self):
+        self.set_key("model","PRIVATE_first")
+        self.set_key("monid","PRIVATE_source")
+        self.cmd("account","mode","agent","--source","monid")
+        self.assertEqual(self.cmd("agent")["source"],"monid")
+        with patch.object(secrets_local,"key",wraps=secrets_local.key) as read:
+            self.assertEqual(self.cmd("account","status","--check-keys")["keys"],{"monid":True})
+            raw=self.cmd("search","--raw","--","手机配件")
+            self.assertTrue(self.cmd("search","手工相机")["data"]["raw_only"])
+            for args in (["ask","不要联网"],["analyze",raw["id"]],["research","draft"],["account","model","test"]):
+                self.cmd(*args,fail=True)
+            self.assertTrue(all(call.args==("monid",) for call in read.call_args_list))
+        self.model.assert_not_called()
+        ref=next(iter(raw["sources"]))
+        card={"text":"观察","pitch":"产品切入点","refs":[ref]}
+        data={"title":"新方向","cards":[card]}
+        def ingest(bad):
+            with patch("sys.stdin",io.StringIO(json.dumps(data))):
+                return self.cmd("agent","import","--from",raw["id"],fail=bad)
+        group=ingest(False)
+        self.assertEqual(self.cmd("show",group["id"],"--sources")["sources"],{ref:raw["sources"][ref]})
+        self.assertEqual(group["data"]["source"],raw["id"])
+        card["refs"]=["not-in-batch"]
+        ingest(True)
+        self.assertEqual(len(self.cmd("list")),3)
+        self.model.assert_not_called()
+
+    def test_external_search_and_model_only(self):
+        self.set_key("model","PRIVATE_first")
+        self.cmd("account","mode","api","--source","agent")
+        self.assertEqual(self.cmd("account","status","--check-keys")["keys"],{"model":True})
+        self.cmd("search","--raw","test",fail=True)
+        self.cmd("account","forget","monid","--yes",fail=True)
+        src={"url":"https://www.youtube.com/watch?v=123","quote":"raw material"}
+        with patch("sys.stdin",io.StringIO(json.dumps({"title":"test","sources":[src]}))):
+            raw=self.cmd("agent","import","--raw")
+        self.model.assert_not_called()
+        analyzed=self.cmd("analyze",raw["id"])
+        self.assertEqual(len(analyzed["data"]["cards"]),1)
+        draft=self.cmd("board","test","--from",analyzed["id"])
+        self.cmd("research",draft["id"],fail=True)
+        self.cmd("research",draft["id"],"--local")
+        self.cmd("deepen",draft["id"],"pain","test",fail=True)
+        self.api.assert_not_called()
 
     def test_existing_run(self):
         db.init()

@@ -21,21 +21,42 @@ ACTIVE = "active-account"
 MODES = ("agent", "api")
 
 
-def mode(name):
-    # Never infer consent to use the Keychain from a pre-existing model config.
+SOURCES = ("agent", "monid")
+
+
+def access(name):
+    # Preserve old single-word presets. Unknown values never opt into services.
     path = folder(name) / "access-mode"
-    return "api" if path.is_file() and path.read_text(encoding="utf-8").strip() == "api" else "agent"
+    value = path.read_text(encoding="utf-8").strip() if path.is_file() else "agent"
+    if value == "api":
+        return "api", "monid"
+    if value in ("agent+monid", "api+agent"):
+        return tuple(value.split("+"))
+    return "agent", "agent"
 
 
-def set_mode(name, value):
-    if value not in MODES:
-        raise Problem("请选择自己的 Agent 或自己配置 API。")
-    write(folder(name) / "access-mode", value + "\n")
+def mode(name):
+    return access(name)[0]
 
 
-def require_api(name):
-    if mode(name) != "api":
-        raise Problem("当前使用自己的 Agent。要让工作台调用 API，请在设置中选择「自己配置 API」并保存，或运行 idea account mode api。")
+def set_mode(name, value, source=None):
+    if source is None:
+        source = "monid" if value == "api" else "agent"
+    if value not in MODES or source not in SOURCES:
+        raise Problem("请选择数据来源和分析方式。")
+    preset = (value, source) in (("agent","agent"), ("api","monid"))
+    write(folder(name) / "access-mode", (value if preset else value+"+"+source) + "\n")
+
+
+def enabled_keys(mode, source):
+    return [k for k,on in (("monid",source=="monid"),("model",mode=="api")) if on]
+
+
+def require_api(name, kind="model"):
+    if kind not in enabled_keys(*access(name)):
+        if kind == "monid":
+            raise Problem("当前由 Agent 自主搜索。请在「数据来源」选择 Monid 并保存。")
+        raise Problem("当前由 Agent 分析。调用模型前请在「分析方式」选择模型 API 并保存。")
 
 
 def validate(name):
@@ -94,9 +115,13 @@ def activate(name, remember=False):
         write(ROOT / ACTIVE, name + "\n")
 
 
-def set_model(name, provider, model):
+def validate_model(provider, model):
     if provider not in writer.HOSTS or not re.fullmatch(r"[A-Za-z0-9][\w.:/@+-]{0,159}", model, re.ASCII):
         raise Problem("请选择支持的供应商并填写模型 ID。")
+
+
+def set_model(name, provider, model):
+    validate_model(provider,model)
     data = {"base":writer.HOSTS[provider]+"/v1", "name":model}
     write(folder(name) / "model.json", json.dumps(data))
 
@@ -112,10 +137,13 @@ def add(name, provider, model):
 def describe(name, check_keys=False):
     cfg = writer.model_settings()
     provider = next(k for k, host in writer.HOSTS.items() if host + "/v1" == cfg["base"])
-    result = {"account":name, "mode":mode(name), "provider":provider, "model":cfg["name"], "directory":str(db.DATA)}
+    analysis, source = access(name)
+    result = {"account":name, "mode":analysis, "source":source, "provider":provider, "model":cfg["name"], "directory":str(db.DATA)}
     if check_keys:
-        require_api(name)
-        result["keys"] = {k:bool(secrets_local.key(k)) for k in secrets_local.NAMES}
+        kinds = enabled_keys(analysis, source)
+        if not kinds:
+            raise Problem("当前搜索和分析均使用 Agent，没有启用 API。")
+        result["keys"] = {k:bool(secrets_local.key(k)) for k in kinds}
     return result
 
 

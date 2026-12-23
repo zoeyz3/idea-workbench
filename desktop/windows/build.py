@@ -19,10 +19,10 @@ from desktop.render import render
 NAME = "IdeaWorkbench-0.3.1-Windows-x64"
 ENGINE = (
     "cli.py", "accounts.py", "appkit.py", "secrets_local.py", "storage/db.py",
-    "config/research.json", "prompts/board.txt", "prompts/radar.txt", "models/writer.py",
+    "config/research.json", "prompts/board.txt", "prompts/radar.txt", "prompts/screen.txt", "models/writer.py",
     "providers/monid.py", "research/filter.py", "research/flow.py", "research/sources.py",
     "research/workspace.py", "desktop/__init__.py", "desktop/engine.py", "desktop/store.py",
-    "desktop/agent.py", "providers/collector.py", "samples/batch.json", "samples/findings.json",
+    "desktop/agent.py", "desktop/feed.py", "providers/collector.py", "samples/batch.json", "samples/findings.json",
 )
 
 

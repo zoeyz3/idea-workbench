@@ -1,5 +1,6 @@
 import json
 import re
+import secrets
 import socket
 import urllib.error
 import urllib.request
@@ -35,6 +36,9 @@ def request_json(host, path, key, body=None):
     payload = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(host + path, data=payload, headers={
         "Authorization": "Bearer " + key, "Content-Type": "application/json", "Accept":"application/json"})
+    # The direct HTTP API and the connector do not use the same JSON envelope.
+    if path == "/v1/run":
+        req.add_header("Idempotency-Key", secrets.token_hex(16))
     try:
         with urllib.request.build_opener(NoRedirect()).open(req, timeout=45) as response:
             raw = response.read(8_000_001)
@@ -45,6 +49,18 @@ def request_json(host, path, key, body=None):
             raise ValueError()
         return data
     except urllib.error.HTTPError as err:
+        if err.code == 400 and path in ("/v1/run", "/v1/inspect"):
+            phase = "提交检索" if path == "/v1/run" else "检查接口"
+            # Never relay an upstream message that could echo credentials or input.
+            try:
+                detail = err.read(8192).decode("utf-8",errors="replace")
+            except OSError:
+                detail = ""
+            fields = ("idempotencyKey", "maxCost", "postedWithin", "sortBy", "queryParams",
+                      "provider", "endpoint", "limit", "input")
+            field = next((k for k in fields if re.search(r"\b"+k+r"\b", detail, re.I)), "")
+            hint = "，请检查参数 "+field if field else "，请检查接口参数"
+            raise Problem(f"Monid {phase}时拒绝了请求（HTTP 400）{hint}。") from None
         tip = {401:"请检查接口密钥是否有效",
                402:"账户额度不足，免费额度用尽后需等待重置或充值",
                403:"当前账户无此权限",

@@ -160,6 +160,9 @@ def enrich(rec,v,sec,p):
         item=flow._official(p.get("official"))
         if not item: raise Problem("请填写官网链接和原话。")
         items[item["id"]]=item
+    elif op=="initial" and p.get("local"):
+        if not prior:
+            raise Problem("请先从一张有依据的灵感卡开始，或在四格中添加原文摘录。")
     elif op in ("collect","initial"):
         kind="initial" if op=="initial" else "follow"
         plan=flow._plan(kind)

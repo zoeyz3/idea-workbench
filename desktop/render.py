@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 root = Path(__file__).resolve().parents[1]
 UI = root / "desktop/ui"
 SAMPLES = root / "samples"
-MODULES = ("app", "notes", "controls", "live", "board", "frontend", "access", "guide")
+MODULES = ("app", "notes", "controls", "live", "feed", "board", "frontend", "access", "guide", "pool")
 
 
 def samples():
@@ -37,7 +37,9 @@ def render(platform="mac"):
     if platform not in ("mac", "windows"):
         raise ValueError(platform)
     batch, findings = samples()
-    scripts = [f"const batch={encode(batch)},findings={encode(findings)};"]
+    merchant = json.loads((root / "config/research.json").read_text(encoding="utf-8"))["merchant_pattern"]
+    scripts = [f"const batch={encode(batch)},findings={encode(findings)};",
+               f"const merchantPattern=new RegExp({encode(merchant)},'i');"]
     html = (UI / "theme.html").read_text(encoding="utf-8")
     css = (UI / "design.css").read_text(encoding="utf-8") + (UI / "frontend.css").read_text(encoding="utf-8")
     if platform == "windows":
